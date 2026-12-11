@@ -783,7 +783,8 @@ theorem upgrade_6a_censored_denom_pos (an ad pn pd : Int)
     D6Ac an ad pn pd > 0 ∧ D6Ac an ad pn pd - N6Ac an pd = (ad - an) * (pd - pn) := by
   unfold D6Ac N6Ac
   have hdiff : ad * pd - pn * (ad - an) - an * pd = (ad - an) * (pd - pn) := by
-    rw [Int.mul_sub, Int.sub_mul, Int.sub_mul, Int.mul_comm pn ad, Int.mul_comm pn an]
+    rw [Int.mul_sub pn ad an, Int.sub_mul ad an (pd - pn), Int.mul_sub ad pd pn, Int.mul_sub an pd pn,
+        Int.mul_comm pn ad, Int.mul_comm pn an]
     omega
   have hpos1 : (ad - an) * (pd - pn) > 0 := Int.mul_pos (by omega) (by omega)
   have hpos2 : an * pd > 0 := Int.mul_pos ha_pos (by omega)
@@ -814,7 +815,7 @@ theorem upgrade_6a_censored_override (an ad pn pd a h : Int) :
       = ((ad - an) * a - an * h) - ((ad - an) * h + (ad - an) - an * h) := by
     rw [Int.mul_sub, Int.mul_sub, Int.mul_one, Int.mul_zero]
     omega
-  rw [hsub, Int.mul_sub]
+  rw [hsub, Int.mul_sub (pd - pn)]
   have e1 : (ad * pd - pn * (ad - an)) * (h + 1)
       = (ad * pd - pn * (ad - an)) * h + (ad * pd - pn * (ad - an)) := by
     rw [Int.mul_add, Int.mul_one]
@@ -848,6 +849,7 @@ theorem upgrade_6a_censored_override (an ad pn pd a h : Int) :
       = (pd - pn) * ((ad - an) * h - an * h) + (pd - pn) * (ad - an) := by
     have s : (ad - an) * h + (ad - an) - an * h = ((ad - an) * h - an * h) + (ad - an) := by omega
     rw [s, Int.mul_add]
+  rw [e1, e2, e5]
   omega
 
 theorem upgrade_6a_censored_wait_ir (an ad pn pd a h : Int) :
