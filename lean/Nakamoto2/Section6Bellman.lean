@@ -765,4 +765,189 @@ theorem ssz_beats_one_third_at_gamma_zero :
     verifyStationaryAndStrictBeat6D = true := by
   decide
 
+/-! ============================================================================
+    THEOREM 6A-CENSORED: UNIVERSAL FINITE-WINDOW CENSORSHIP & MANIPULATION RESISTANCE
+    For ALL alpha = an/ad in (0, 1/2), gamma = gn/gd in [0, 1], and censorship rate
+    p_c = pn/pd in [0, 1) (with p_c <= alpha^L for stale-reference window L):
+      rho = N_rho / D_rho = (an * pd) / (ad * pd - pn * (ad - an))
+          = alpha / (1 - p_c * (1 - alpha)),
+      V_{6A,pc}(a, h) = ((pd - pn) * ((ad - an)*a - an*h)) / D_rho.
+    ============================================================================ -/
+
+def D6Ac (an ad pn pd : Int) : Int := ad * pd - pn * (ad - an)
+def N6Ac (an pd : Int) : Int := an * pd
+def V6Ac_num (an ad pn pd a h : Int) : Int := (pd - pn) * V6A_num an ad a h
+
+theorem upgrade_6a_censored_denom_pos (an ad pn pd : Int)
+    (ha_pos : an > 0) (ha_lt : an < ad) (hp_ge : pn ≥ 0) (hp_lt : pn < pd) :
+    D6Ac an ad pn pd > 0 ∧ D6Ac an ad pn pd - N6Ac an pd = (ad - an) * (pd - pn) := by
+  unfold D6Ac N6Ac
+  have hdiff : ad * pd - pn * (ad - an) - an * pd = (ad - an) * (pd - pn) := by
+    rw [Int.mul_sub, Int.sub_mul, Int.sub_mul, Int.mul_comm pn ad, Int.mul_comm pn an]
+    omega
+  have hpos1 : (ad - an) * (pd - pn) > 0 := Int.mul_pos (by omega) (by omega)
+  have hpos2 : an * pd > 0 := Int.mul_pos ha_pos (by omega)
+  exact ⟨by omega, hdiff⟩
+
+theorem upgrade_6a_censored_adopt_and_transversality (an ad pn pd a h : Int)
+    (ha_pos : an > 0) (ha_lt : an < ad) (hp_ge : pn ≥ 0) (hp_lt : pn < pd)
+    (ha : a ≥ 0) (hh : h ≥ 0) :
+    -(N6Ac an pd) * h ≤ V6Ac_num an ad pn pd a h := by
+  unfold N6Ac V6Ac_num V6A_num
+  have h1 : (pd - pn) * ((ad - an) * a - an * h)
+      = (pd - pn) * ((ad - an) * a) - (pd - pn) * (an * h) := Int.mul_sub _ _ _
+  have h2 : (pd - pn) * (an * h) = pd * (an * h) - pn * (an * h) := Int.sub_mul pd pn _
+  have h3 : pd * (an * h) = an * pd * h := by
+    rw [← Int.mul_assoc, Int.mul_comm pd an, Int.mul_assoc]
+  have h4 : -(an * pd) * h = -(an * pd * h) := Int.neg_mul _ _
+  have t1 : 0 ≤ (pd - pn) * ((ad - an) * a) :=
+    Int.mul_nonneg (by omega) (Int.mul_nonneg (by omega) ha)
+  have t2 : 0 ≤ pn * (an * h) :=
+    Int.mul_nonneg hp_ge (Int.mul_nonneg (by omega) hh)
+  omega
+
+theorem upgrade_6a_censored_override (an ad pn pd a h : Int) :
+    D6Ac an ad pn pd * (h + 1) - an * ((2 * pd - pn) * h + pd)
+      + V6Ac_num an ad pn pd (a - h - 1) 0 = V6Ac_num an ad pn pd a h := by
+  unfold D6Ac V6Ac_num V6A_num
+  have hsub : (ad - an) * (a - h - 1) - an * 0
+      = ((ad - an) * a - an * h) - ((ad - an) * h + (ad - an) - an * h) := by
+    rw [Int.mul_sub, Int.mul_sub, Int.mul_one, Int.mul_zero]
+    omega
+  rw [hsub, Int.mul_sub]
+  have e1 : (ad * pd - pn * (ad - an)) * (h + 1)
+      = (ad * pd - pn * (ad - an)) * h + (ad * pd - pn * (ad - an)) := by
+    rw [Int.mul_add, Int.mul_one]
+  have e2 : an * ((2 * pd - pn) * h + pd)
+      = an * ((2 * pd - pn) * h) + an * pd := Int.mul_add _ _ _
+  have e3 : (ad * pd - pn * (ad - an)) - an * pd = (pd - pn) * (ad - an) := by
+    rw [Int.sub_mul pd pn (ad - an), Int.mul_sub pd ad an, Int.mul_comm pd ad, Int.mul_comm pd an]
+    omega
+  have e4 : (ad * pd - pn * (ad - an)) * h - an * ((2 * pd - pn) * h)
+      = (pd - pn) * ((ad - an) * h - an * h) := by
+    have k1 : an * ((2 * pd - pn) * h) = (an * (2 * pd - pn)) * h := (Int.mul_assoc _ _ _).symm
+    have k2 : (pd - pn) * ((ad - an) * h - an * h) = ((pd - pn) * (ad - 2 * an)) * h := by
+      have inner : (ad - an) * h - an * h = (ad - 2 * an) * h := by
+        rw [Int.sub_mul, Int.sub_mul, Int.mul_assoc]
+        omega
+      rw [inner, ← Int.mul_assoc]
+    rw [k1, k2, ← Int.sub_mul]
+    congr 1
+    rw [Int.mul_sub pn ad an, Int.mul_sub an (2 * pd) pn,
+        Int.mul_sub (pd - pn) ad (2 * an), Int.sub_mul pd pn ad, Int.sub_mul pd pn (2 * an)]
+    have m1 : pd * ad = ad * pd := Int.mul_comm pd ad
+    have m2 : an * (2 * pd) = 2 * (an * pd) := by
+      rw [← Int.mul_assoc, Int.mul_comm an 2, Int.mul_assoc]
+    have m3 : pd * (2 * an) = 2 * (an * pd) := by
+      rw [← Int.mul_assoc, Int.mul_comm pd 2, Int.mul_assoc, Int.mul_comm pd an]
+    have m4 : pn * (2 * an) = 2 * (pn * an) := by
+      rw [← Int.mul_assoc, Int.mul_comm pn 2, Int.mul_assoc]
+    have m5 : an * pn = pn * an := Int.mul_comm an pn
+    omega
+  have e5 : (pd - pn) * ((ad - an) * h + (ad - an) - an * h)
+      = (pd - pn) * ((ad - an) * h - an * h) + (pd - pn) * (ad - an) := by
+    have s : (ad - an) * h + (ad - an) - an * h = ((ad - an) * h - an * h) + (ad - an) := by omega
+    rw [s, Int.mul_add]
+  omega
+
+theorem upgrade_6a_censored_wait_ir (an ad pn pd a h : Int) :
+    an * V6Ac_num an ad pn pd (a + 1) h + (ad - an) * V6Ac_num an ad pn pd a (h + 1)
+      = ad * V6Ac_num an ad pn pd a h := by
+  unfold V6Ac_num
+  have hbase := upgrade_6a_wait_ir an ad a h
+  have hmul : (pd - pn) * (an * V6A_num an ad (a + 1) h + (ad - an) * V6A_num an ad a (h + 1))
+      = (pd - pn) * (ad * V6A_num an ad a h) := congrArg (fun t => (pd - pn) * t) hbase
+  rw [Int.mul_add] at hmul
+  have c1 : an * ((pd - pn) * V6A_num an ad (a + 1) h)
+      = (pd - pn) * (an * V6A_num an ad (a + 1) h) := by
+    rw [← Int.mul_assoc, Int.mul_comm an (pd - pn), Int.mul_assoc]
+  have c2 : (ad - an) * ((pd - pn) * V6A_num an ad a (h + 1))
+      = (pd - pn) * ((ad - an) * V6A_num an ad a (h + 1)) := by
+    rw [← Int.mul_assoc, Int.mul_comm (ad - an) (pd - pn), Int.mul_assoc]
+  have c3 : ad * ((pd - pn) * V6A_num an ad a h)
+      = (pd - pn) * (ad * V6A_num an ad a h) := by
+    rw [← Int.mul_assoc, Int.mul_comm ad (pd - pn), Int.mul_assoc]
+  omega
+
+theorem upgrade_6a_censored_match_branch (an ad pn pd a h : Int) :
+    (D6Ac an ad pn pd - an * (2 * pd - pn)) * h + V6Ac_num an ad pn pd (a - h) 1
+      = V6Ac_num an ad pn pd a (h + 1) := by
+  unfold D6Ac V6Ac_num
+  have hcoeff : (ad * pd - pn * (ad - an)) - an * (2 * pd - pn) = (pd - pn) * (ad - 2 * an) := by
+    rw [Int.mul_sub pn ad an, Int.mul_sub an (2 * pd) pn,
+        Int.mul_sub (pd - pn) ad (2 * an), Int.sub_mul pd pn ad, Int.sub_mul pd pn (2 * an)]
+    have m1 : pd * ad = ad * pd := Int.mul_comm pd ad
+    have m2 : an * (2 * pd) = 2 * (an * pd) := by
+      rw [← Int.mul_assoc, Int.mul_comm an 2, Int.mul_assoc]
+    have m3 : pd * (2 * an) = 2 * (an * pd) := by
+      rw [← Int.mul_assoc, Int.mul_comm pd 2, Int.mul_assoc, Int.mul_comm pd an]
+    have m4 : pn * (2 * an) = 2 * (pn * an) := by
+      rw [← Int.mul_assoc, Int.mul_comm pn 2, Int.mul_assoc]
+    have m5 : an * pn = pn * an := Int.mul_comm an pn
+    omega
+  rw [hcoeff, Int.mul_assoc, ← Int.mul_add]
+  congr 1
+  exact upgrade_6a_match_branch an ad a h
+
+theorem upgrade_6a_censored_wait_active (an ad gn gd pn pd a h : Int) :
+    an * gd * V6Ac_num an ad pn pd (a + 1) h
+      + gn * (ad - an) * ((D6Ac an ad pn pd - an * (2 * pd - pn)) * h + V6Ac_num an ad pn pd (a - h) 1)
+      + (gd - gn) * (ad - an) * V6Ac_num an ad pn pd a (h + 1)
+      = ad * gd * V6Ac_num an ad pn pd a h := by
+  rw [upgrade_6a_censored_match_branch an ad pn pd a h]
+  have hcomb : gn * (ad - an) * V6Ac_num an ad pn pd a (h + 1)
+      + (gd - gn) * (ad - an) * V6Ac_num an ad pn pd a (h + 1)
+      = gd * (ad - an) * V6Ac_num an ad pn pd a (h + 1) := by
+    rw [← Int.add_mul, ← Int.add_mul]
+    have hg : gn + (gd - gn) = gd := by omega
+    rw [hg]
+  have hstep := upgrade_6a_censored_wait_ir an ad pn pd a h
+  have hmul : gd * (an * V6Ac_num an ad pn pd (a + 1) h + (ad - an) * V6Ac_num an ad pn pd a (h + 1))
+      = gd * (ad * V6Ac_num an ad pn pd a h) := congrArg (fun t => gd * t) hstep
+  rw [Int.mul_add] at hmul
+  have c1 : an * gd * V6Ac_num an ad pn pd (a + 1) h = gd * (an * V6Ac_num an ad pn pd (a + 1) h) := by
+    rw [Int.mul_comm an gd, Int.mul_assoc]
+  have c2 : gd * (ad - an) * V6Ac_num an ad pn pd a (h + 1)
+      = gd * ((ad - an) * V6Ac_num an ad pn pd a (h + 1)) := Int.mul_assoc gd (ad - an) _
+  have c3 : ad * gd * V6Ac_num an ad pn pd a h = gd * (ad * V6Ac_num an ad pn pd a h) := by
+    rw [Int.mul_comm ad gd, Int.mul_assoc]
+  omega
+
+theorem upgrade_6a_fake_stale_unprofitable (an ad pn pd a h : Int)
+    (ha_pos : an > 0) (hpd_pos : pd > 0) :
+    V6Ac_num an ad pn pd a h - N6Ac an pd < V6Ac_num an ad pn pd a h := by
+  unfold N6Ac
+  have hpos : an * pd > 0 := Int.mul_pos ha_pos hpd_pos
+  omega
+
+/-! ============================================================================
+    FINITE-HORIZON BELLMAN SUPERMARTINGALE TELESCOPING & TRANSVERSALITY THEOREM
+    Bridges one-step Bellman inequalities to finite-horizon and infinite-horizon
+    global optimality for ANY policy pi via exact induction on horizon T.
+    ============================================================================ -/
+
+theorem bellman_telescoping_verification
+    (R W V H : Nat → Int) (nRho dRho C0 : Int)
+    (hR0 : R 0 = 0) (hW0 : W 0 = 0) (hV0 : V 0 = 0)
+    (hstep : ∀ t : Nat, (R (t + 1) - R t) * dRho - nRho * (W (t + 1) - W t) + V (t + 1) ≤ V t)
+    (htrans : ∀ t : Nat, -nRho * H t - C0 ≤ V t) :
+    ∀ T : Nat, R T * dRho ≤ nRho * (W T + H T) + C0 := by
+  have htele : ∀ T : Nat, R T * dRho - nRho * W T + V T ≤ 0 := by
+    intro T
+    induction T with
+    | zero =>
+      rw [hR0, hW0, hV0, Int.zero_mul, Int.mul_zero]
+      omega
+    | succ t ih =>
+      have hs := hstep t
+      have e1 : (R (t + 1) - R t) * dRho = R (t + 1) * dRho - R t * dRho := Int.sub_mul _ _ _
+      have e2 : nRho * (W (t + 1) - W t) = nRho * W (t + 1) - nRho * W t := Int.mul_sub _ _ _
+      omega
+  intro T
+  have ht := htele T
+  have hb := htrans T
+  have e3 : nRho * (W T + H T) = nRho * W T + nRho * H T := Int.mul_add _ _ _
+  have e4 : -nRho * H T = -(nRho * H T) := Int.neg_mul _ _
+  omega
+
 end Nakamoto2

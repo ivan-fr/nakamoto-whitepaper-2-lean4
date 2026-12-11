@@ -479,6 +479,13 @@ def verify_section6_all(data_dir: str, lean_file: str):
     b2016 = iv_frac(Fraction(49, 100)) ** 2016
     parse_rel_match(b100, upg["upgrade_6a"]["censor_bound_alpha049_L100"], 1e-8, "6A L=100")
     parse_rel_match(b2016, upg["upgrade_6a"]["censor_bound_alpha049_L2016"], 1e-8, "6A L=2016")
+    # Verify exact cancellation-free censorship-perturbed Upgrade 6A revenue gap:
+    #   alpha / (1 - p_c*(1 - alpha)) - alpha = alpha*(1 - alpha)*p_c / (1 - p_c*(1 - alpha))
+    a49_iv = iv_frac(Fraction(49, 100))
+    gap_100 = (a49_iv * (1 - a49_iv) * b100) / (1 - b100 * (1 - a49_iv))
+    gap_2016 = (a49_iv * (1 - a49_iv) * b2016) / (1 - b2016 * (1 - a49_iv))
+    assert mpmath.mpf(gap_100.b) < mpmath.mpf("2.7e-32"), f"6A L=100 revenue gap too large: {gap_100.b}"
+    assert mpmath.mpf(gap_2016.b) < mpmath.mpf("7.0e-626"), f"6A L=2016 revenue gap too large: {gap_2016.b}"
 
     assert len(upg["upgrade_6b"]) == 3
     for row in upg["upgrade_6b"]:

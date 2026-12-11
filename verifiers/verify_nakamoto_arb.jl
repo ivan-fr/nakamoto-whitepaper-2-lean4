@@ -503,8 +503,16 @@ function verify_section6_all(data_dir::String, lean_file::String)
     upg = JSON.parsefile(joinpath(data_dir, "section6_hardened_upgrades.json"))
     upg["upgrade_6a"]["threshold"] == "1/2" || error("Upgrade 6A threshold mismatch")
     a049 = arb_rat(BigInt(49) // BigInt(100))
-    assert_rel_match(a049 ^ 100, upg["upgrade_6a"]["censor_bound_alpha049_L100"], 1e-8, "6A L=100")
-    assert_rel_match(a049 ^ 2016, upg["upgrade_6a"]["censor_bound_alpha049_L2016"], 1e-8, "6A L=2016")
+    b100 = a049 ^ 100
+    b2016 = a049 ^ 2016
+    assert_rel_match(b100, upg["upgrade_6a"]["censor_bound_alpha049_L100"], 1e-8, "6A L=100")
+    assert_rel_match(b2016, upg["upgrade_6a"]["censor_bound_alpha049_L2016"], 1e-8, "6A L=2016")
+    # Verify exact cancellation-free censorship-perturbed Upgrade 6A revenue gap:
+    #   alpha / (1 - p_c*(1 - alpha)) - alpha = alpha*(1 - alpha)*p_c / (1 - p_c*(1 - alpha))
+    gap_100 = (a049 * (ARB_ONE - a049) * b100) / (ARB_ONE - b100 * (ARB_ONE - a049))
+    gap_2016 = (a049 * (ARB_ONE - a049) * b2016) / (ARB_ONE - b2016 * (ARB_ONE - a049))
+    arb_hi(gap_100) < arb_lo(arb_str("2.7e-32")) || error("6A L=100 revenue gap too large")
+    arb_hi(gap_2016) < arb_lo(arb_str("7.0e-626")) || error("6A L=2016 revenue gap too large")
 
     length(upg["upgrade_6b"]) == 3 || error("Expected 3 Upgrade 6B rows")
     for row in upg["upgrade_6b"]

@@ -11,6 +11,14 @@ import Nakamoto2.Main
 #print axioms Nakamoto2.upgrade_6a_wait_ir
 #print axioms Nakamoto2.upgrade_6a_match_branch
 #print axioms Nakamoto2.upgrade_6a_wait_active
+#print axioms Nakamoto2.upgrade_6a_censored_denom_pos
+#print axioms Nakamoto2.upgrade_6a_censored_adopt_and_transversality
+#print axioms Nakamoto2.upgrade_6a_censored_override
+#print axioms Nakamoto2.upgrade_6a_censored_wait_ir
+#print axioms Nakamoto2.upgrade_6a_censored_match_branch
+#print axioms Nakamoto2.upgrade_6a_censored_wait_active
+#print axioms Nakamoto2.upgrade_6a_fake_stale_unprofitable
+#print axioms Nakamoto2.bellman_telescoping_verification
 #print axioms Nakamoto2.upgrade_6b_anti_bribery
 #print axioms Nakamoto2.upgrade_6b_unconditional_anti_undercutting
 #print axioms Nakamoto2.carlsten_fee_only_instability

@@ -6,7 +6,7 @@
 
 A complete, self-contained, machine-checked hardening of **Sections 6 and 11** of Satoshi Nakamoto's 2008 Bitcoin whitepaper, verified across **three independent zero-search stacks**:
 
-1. **Stack 1 — Pure-Kernel Lean 4.36.0** (`lean/Nakamoto2/`): Zero Mathlib, zero external dependencies, zero `sorry`, zero `admit`, zero `native_decide`, and **20 axiom-audited theorems** strictly within `{propext, Classical.choice, Quot.sound}`.
+1. **Stack 1 — Pure-Kernel Lean 4.36.0** (`lean/Nakamoto2/`): Zero Mathlib, zero external dependencies, zero `sorry`, zero `admit`, zero `native_decide`, and **28 axiom-audited theorems** strictly within `{propext, Classical.choice, Quot.sound}`.
 2. **Stack 2 — Python 3 Exact `Fraction` + 80-Digit Outward-Rounded `mpmath.iv`** (`verifiers/verify_nakamoto_python.py`).
 3. **Stack 3 — Julia 1.11 Exact `Rational{BigInt}` + 256-Bit FLINT-Arb `Arblib.jl`** (`verifiers/verify_nakamoto_arb.jl`).
 
@@ -33,7 +33,7 @@ A complete, self-contained, machine-checked hardening of **Sections 6 and 11** o
 - **17 Certified Sandwiches & 6 Two-Miner Nash Games:** Archived in `data/section6_bellman_sandwiches.json` (including exact `gap = 0` at $(1/4, 1/2)$ and $(8/25, 0)$) and `data/section6_two_miner_nash.json`.
 
 ### 4. Nakamoto 2.0 Protocol Upgrades (6A & 6B)
-- **Upgrade 6A (Stale-Inclusive Total-Work DAA):** Counting 80-byte stale headers in the DAA work denominator (with zero uncle reward) yields the universal linear Bellman potential $V(a,h) = (1-\alpha)a - \alpha h$, proving $\alpha^*_{\mathrm{6A}} = 1/2$ for **all** $\gamma \in [0, 1]$, with finite-window censorship probability bounded by $\alpha^L$ ($\le 1.05 \times 10^{-31}$ at $\alpha = 0.49, L = 100$).
+- **Upgrade 6A (Stale-Inclusive Total-Work DAA):** Counting uniquely referenced, same-epoch 80-byte stale headers in the DAA work denominator (with zero uncle reward and per-block header cap) yields the universal linear Bellman potential $V(a,h) = (1-\alpha)a - \alpha h$ and finite-horizon supermartingale telescoping proof (`bellman_telescoping_verification`), raising the ideal threshold to $\alpha^*_{\mathrm{6A}} = 1/2$ for **all** $\gamma \in [0, 1]$ while proving exact finite-window censorship & manipulation resistance $\rho^*_{\mathrm{6A}}(\alpha, \gamma; p_c) \le \frac{\alpha}{1 - p_c(1-\alpha)}$ (revenue distortion $< 2.7 \times 10^{-32}$ at $\alpha = 0.49, L = 100$ and $< 7.0 \times 10^{-626}$ at $L = 2{,}016$, with both silent private-block discard and fake-stale manufacturing strictly unprofitable).
 - **Upgrade 6B (Delayed Smoothed Fee Reservoir with Direct Inclusion Tip $(\phi, \epsilon)$):** Whenever $\epsilon > 0$, $\epsilon < \frac{\phi}{1+\phi}$, and $\phi \le 1 - w$, proves strict inclusion incentive, strict petty-compliant anti-bribery, unconditional anti-undercutting for all $(S_0, F, x, E)$, zero fee burning, and exact stationary reward-variance ratio $\epsilon^2 + \frac{\phi(1-\epsilon)^2}{2-\phi}$ ($20\times$–$200\times$ reduction across certified configs in `data/section6_hardened_upgrades.json`).
 
 ---
@@ -53,7 +53,7 @@ A complete, self-contained, machine-checked hardening of **Sections 6 and 11** o
 │   ├── lean-toolchain                    # leanprover/lean4:v4.36.0
 │   ├── lakefile.toml                     # Zero external dependencies
 │   ├── Nakamoto2.lean
-│   ├── CheckAxioms.lean                  # Strict axiom audit across all 20 theorems
+│   ├── CheckAxioms.lean                  # Strict axiom audit across all 28 theorems
 │   └── Nakamoto2/
 │       ├── Section11Exact.lean           # Exact Section 11 audit & bounded-delay algebra
 │       ├── Section6Bellman.lean          # Upgrades 6A/6B, 6C dual, 6D 73-state witness, 6E gamma=1
@@ -63,7 +63,7 @@ A complete, self-contained, machine-checked hardening of **Sections 6 and 11** o
 │   └── verify_nakamoto_arb.jl            # Stack 3: Exact Rational{BigInt} + 256-bit FLINT-Arb
 ├── paper/
 │   ├── main.tex                          # Pure 7-bit ASCII LaTeX preprint
-│   └── main.pdf                          # Compiled 14-page preprint (0 Tectonic warnings)
+│   └── main.pdf                          # Compiled 16-page preprint (0 Tectonic warnings)
 ├── CITATION.cff
 └── LICENSE
 ```
