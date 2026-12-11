@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this Lean 4 formalization, verifier suite, witness archive, or preprint, please cite it as below."
+title: "Hardening Nakamoto Consensus: Exact Machine-Checked Security Bounds and Incentive-Compatible Protocol Upgrades (Nakamoto 2.0)"
+version: "1.0.0"
+date-released: "2026-12-11"
+license: "MIT"
+repository-code: "https://github.com/ivan-fr/nakamoto-whitepaper-2-lean4"
+authors:
+  - family-names: "Bešević"
+    given-names: "Ivan"
+    affiliation: "Independent Researcher"
+    orcid: "https://orcid.org/0009-0004-4124-1465"
+keywords:
+  - "Nakamoto consensus"
+  - "Bitcoin"
+  - "Double-spending probability"
+  - "Selfish mining"
+  - "Markov decision processes"
+  - "Transaction fee smoothing"
+  - "Lean 4"
+  - "Interval arithmetic"
+  - "Formal verification"

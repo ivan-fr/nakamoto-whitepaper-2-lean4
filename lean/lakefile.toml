@@ -1,0 +1,9 @@
+name = "Nakamoto2"
+version = "0.1.0"
+defaultTargets = ["Nakamoto2", "CheckAxioms"]
+
+[[lean_lib]]
+name = "Nakamoto2"
+
+[[lean_lib]]
+name = "CheckAxioms"

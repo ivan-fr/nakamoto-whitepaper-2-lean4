@@ -1,0 +1,33 @@
+{
+  "dataset": "section6_hardened_upgrades",
+  "format_version": "1.0",
+  "upgrade_6a": {
+    "threshold": "1/2",
+    "universal_potential": "V(a,h) = (1-alpha)*a - alpha*h",
+    "censor_bound_alpha049_L100": "1.046183829e-31",
+    "censor_bound_alpha049_L2016": "2.724566030e-625"
+  },
+  "upgrade_6b": [
+    {
+      "phi": "1/10",
+      "eps": "1/20",
+      "w_max": "9/10",
+      "certified": true,
+      "variance_ratio": "5.000000000e-2"
+    },
+    {
+      "phi": "1/20",
+      "eps": "1/50",
+      "w_max": "19/20",
+      "certified": true,
+      "variance_ratio": "2.502564103e-2"
+    },
+    {
+      "phi": "1/100",
+      "eps": "1/200",
+      "w_max": "99/100",
+      "certified": true,
+      "variance_ratio": "5.000000000e-3"
+    }
+  ]
+}

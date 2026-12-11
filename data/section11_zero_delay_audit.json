@@ -1,0 +1,167 @@
+{
+  "dataset": "section11_zero_delay_audit",
+  "format_version": "1.0",
+  "precision_bits": 2048,
+  "rows": [
+    {
+      "q": "1/10",
+      "z_satoshi": 5,
+      "p_satoshi_2048": "9.1368218792777413997e-4",
+      "p_nb_tie_2048": "1.7818400000000000000e-3",
+      "p_rosenfeld_2048": "3.2856231111111111111e-4",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": false,
+      "z_star_nb_tie": [
+        6,
+        12,
+        19
+      ],
+      "z_star_rosenfeld": [
+        4,
+        11,
+        17
+      ]
+    },
+    {
+      "q": "3/20",
+      "z_satoshi": 8,
+      "p_satoshi_2048": "4.2226956058552643211e-4",
+      "p_nb_tie_2048": "1.2192136153759995117e-3",
+      "p_rosenfeld_2048": "3.4709295146095942868e-4",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": false,
+      "z_star_nb_tie": [
+        9,
+        19,
+        28
+      ],
+      "z_star_rosenfeld": [
+        7,
+        17,
+        27
+      ]
+    },
+    {
+      "q": "1/5",
+      "z_satoshi": 11,
+      "p_satoshi_2048": "5.6013910916043426493e-4",
+      "p_nb_tie_2048": "1.9393928765259120640e-3",
+      "p_rosenfeld_2048": "7.4674213586552750080e-4",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": false,
+      "z_star_nb_tie": [
+        13,
+        28,
+        43
+      ],
+      "z_star_rosenfeld": [
+        11,
+        26,
+        41
+      ]
+    },
+    {
+      "q": "1/4",
+      "z_satoshi": 15,
+      "p_satoshi_2048": "9.4106111706964797068e-4",
+      "p_nb_tie_2048": "3.5685233088176837590e-3",
+      "p_rosenfeld_2048": "1.7355005327240926224e-3",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": true,
+      "z_star_nb_tie": [
+        20,
+        42,
+        66
+      ],
+      "z_star_rosenfeld": [
+        17,
+        40,
+        63
+      ]
+    },
+    {
+      "q": "3/10",
+      "z_satoshi": 24,
+      "p_satoshi_2048": "8.1064957582487096397e-4",
+      "p_nb_tie_2048": "4.0006710571489677926e-3",
+      "p_rosenfeld_2048": "2.3590908301701653297e-3",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": true,
+      "z_star_nb_tie": [
+        32,
+        69,
+        108
+      ],
+      "z_star_rosenfeld": [
+        29,
+        67,
+        105
+      ]
+    },
+    {
+      "q": "7/20",
+      "z_satoshi": 41,
+      "p_satoshi_2048": "9.5234215961768705459e-4",
+      "p_nb_tie_2048": "5.5625075465547047115e-3",
+      "p_rosenfeld_2048": "3.8546388477195182894e-3",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": true,
+      "z_star_nb_tie": [
+        58,
+        128,
+        199
+      ],
+      "z_star_rosenfeld": [
+        55,
+        124,
+        195
+      ]
+    },
+    {
+      "q": "2/5",
+      "z_satoshi": 89,
+      "p_satoshi_2048": "9.8657296494483017868e-4",
+      "p_nb_tie_2048": "7.1059041654184321334e-3",
+      "p_rosenfeld_2048": "5.6584942307758059354e-3",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": true,
+      "z_star_nb_tie": [
+        133,
+        294,
+        458
+      ],
+      "z_star_rosenfeld": [
+        128,
+        289,
+        453
+      ]
+    },
+    {
+      "q": "9/20",
+      "z_satoshi": 340,
+      "p_satoshi_2048": "9.9472141450565371778e-4",
+      "p_nb_tie_2048": "8.9678957966784647732e-3",
+      "p_rosenfeld_2048": "8.0614105789000747434e-3",
+      "satoshi_underestimates_nb_tie": true,
+      "satoshi_z_fails_nb_tie": true,
+      "satoshi_z_fails_rosenfeld": true,
+      "z_star_nb_tie": [
+        539,
+        1191,
+        1858
+      ],
+      "z_star_rosenfeld": [
+        530,
+        1181,
+        1847
+      ]
+    }
+  ]
+}

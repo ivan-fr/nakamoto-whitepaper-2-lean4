@@ -1,0 +1,22 @@
+import Nakamoto2.Main
+
+#print axioms Nakamoto2.bounded_delay_threshold_quadratic
+#print axioms Nakamoto2.q_max_rationalization
+#print axioms Nakamoto2.satoshi_page8_all8_fail_nb_tie
+#print axioms Nakamoto2.satoshi_page8_rosenfeld_audit
+#print axioms Nakamoto2.zero_delay_exact_min_z_1e3
+#print axioms Nakamoto2.upgrade_6a_adopt
+#print axioms Nakamoto2.upgrade_6a_adopt_strict
+#print axioms Nakamoto2.upgrade_6a_override
+#print axioms Nakamoto2.upgrade_6a_wait_ir
+#print axioms Nakamoto2.upgrade_6a_match_branch
+#print axioms Nakamoto2.upgrade_6a_wait_active
+#print axioms Nakamoto2.upgrade_6b_anti_bribery
+#print axioms Nakamoto2.upgrade_6b_unconditional_anti_undercutting
+#print axioms Nakamoto2.carlsten_fee_only_instability
+#print axioms Nakamoto2.nakamoto_6c_core_and_seam_verified
+#print axioms Nakamoto2.nakamoto_6c_infinite_upper_plane
+#print axioms Nakamoto2.nakamoto_6c_infinite_lower_tail
+#print axioms Nakamoto2.nakamoto_gamma1_universal
+#print axioms Nakamoto2.ssz_beats_one_third_at_gamma_zero
+#print axioms Nakamoto2.nakamoto_2_0_master_certificate

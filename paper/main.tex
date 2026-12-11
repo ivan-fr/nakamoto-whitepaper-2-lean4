@@ -1,0 +1,597 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+
+\hypersetup{
+  pdftitle={Hardening Nakamoto Consensus: Exact Machine-Checked Security Bounds and Incentive-Compatible Protocol Upgrades (Nakamoto 2.0)},
+  pdfauthor={Ivan Besevic},
+  pdfsubject={Nakamoto consensus, double-spending bounds, bounded network delay, selfish mining MDP, fee smoothing, Lean 4 formal verification}
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\NB}{\mathrm{NB}}
+\newcommand{\Pois}{\mathrm{Poisson}}
+\newcommand{\Geom}{\mathrm{Geom}}
+\newcommand{\Exp}{\mathrm{Exp}}
+\newcommand{\code}[1]{\nolinkurl{#1}}
+
+\title{\textbf{Hardening Nakamoto Consensus: Exact Machine-Checked Security Bounds and Incentive-Compatible Protocol Upgrades (Nakamoto~2.0)}}
+
+\author{Ivan Be\v{s}evi\'{c}\\
+  \small Independent Researcher\\
+  \small ORCID: \href{https://orcid.org/0009-0004-4124-1465}{0009-0004-4124-1465}}
+
+\date{December 11, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Satoshi Nakamoto's 2008 Bitcoin whitepaper rests on two mathematical pillars: the settlement-security calculation in Section~11 (double-spending probability after $z$ confirmations) and the honest-mining incentive thesis in Section~6 (that honest block extension maximizes rational miner revenue). Over the subsequent decade, foundational analyses by Rosenfeld, Grunspan and P\'{e}rez-Marco, Eyal and Sirer, Sapirshtein, Sompolinsky, and Zohar, Carlsten et al., Pass, Seeman, and Shelat, and Ren exposed critical gaps in both pillars: Poisson approximation errors and zero-delay assumptions in Section~11, and selfish mining plus fee-only undercutting instabilities in Section~6.
+
+This paper delivers a unified, machine-checked hardening of both pillars---which we term \emph{Nakamoto~2.0}---verified across three independent computational stacks: pure-kernel Lean~4.36.0 (zero external dependencies), Python~3 exact rational plus 80-digit outward-rounded \code{mpmath.iv}, and Julia~1.11 exact \code{Rational{BigInt}} plus 256-bit FLINT-Arb (\code{Arblib.jl}). Specifically, we establish:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Exact Zero-Delay Audit of Section~11:} In exact rational arithmetic, every one of the 8 rows ($q \in \{0.10, \dots, 0.45\}$) in Satoshi's page-8 table ($P < 0.001$) strictly underestimates and violates the $10^{-3}$ threshold under the exact Negative Binomial tie-inclusive convention $P_{\mathrm{NB\_tie}}$ (8/8 failures), while 5/8 rows ($q \ge 0.25$) still violate $10^{-3}$ even under Rosenfeld's strict-overtaking convention $P_{\mathrm{Ros}}$.
+  \item \textbf{Non-Asymptotic Bounded-Delay Security ($\Delta > 0$):} Under the jumper-renewal bounded-delay model with dimensionless delay $\delta = \lambda\Delta \ge 0$, we prove the exact quadratic security threshold $q < q_{\max}(\delta) = \frac{2}{2 + \delta + \sqrt{4 + \delta^2}}$ and derive an airtight continuous-time zero-overshoot optional-stopping bound with factor $C^*(q,\delta) = \frac{1 - qe^{\theta^*}}{1-q}$ that collapses identically to exact zero-delay probabilities at $\delta = 0$, certifying all $240$ confirmation counts across $40$ $(\delta, q)$ regimes and $\varepsilon \in \{10^{-3}, 10^{-6}, 10^{-9}\}$.
+  \item \textbf{Infinite-State Rational Bellman Proofs for Section~6:} We introduce a finite-core plus analytic upper-plane and superharmonic lower-tail dual certificate certifying exact infinite-state optimal selfish-mining bounds $\rho^*(\alpha, \gamma)$ across $17$ $(\alpha, \gamma)$ regimes (including exact $\mathrm{gap}=0$ honest-optimality proofs at $(1/4, 1/2)$ and $(8/25, 0)$, a universal closed-form proof of $\rho^*(\alpha, 1) \le \frac{\alpha}{1-\alpha}$, and an explicit 73-state rational stationary witness proving $\rho^*(1/3, 0) \ge 0.333899 > 1/3$), together with exact normal-form 2-miner Nash equilibria.
+  \item \textbf{Incentive-Compatible Protocol Upgrades (6A and 6B):} We specify and formally prove two lightweight consensus upgrades: \emph{Upgrade~6A} (Stale-Inclusive Total-Work Difficulty Adjustment), proved via a universal closed-form Bellman potential $V(a,h) = (1-\alpha)a - \alpha h$ to raise the honest-mining threshold to $\alpha^* = 1/2$ for all $\gamma \in [0,1]$ with finite-window censorship probability at most $\alpha^L$; and \emph{Upgrade~6B} (Delayed Smoothed Fee Reservoir with Direct Inclusion Tip $(\phi, \epsilon)$), proved unconditionally immune to fee-only undercutting and petty-compliant bribery whenever $\epsilon > 0$, $\epsilon < \frac{\phi}{1+\phi}$, and $\phi \le 1 - w$, with zero fee burning and $20\times$--$200\times$ reward-variance reduction.
+\end{enumerate}
+\end{abstract}
+
+\section{Introduction}\label{sec:intro}
+
+In October 2008, Satoshi Nakamoto introduced Bitcoin~\cite{Nakamoto2008}, proposing longest-chain proof-of-work consensus as a permissionless electronic cash protocol. The paper's technical security argument rests on two mathematical sections:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Section~11 (Calculations):} Quantifies the probability that an attacker controlling a fraction $q < 1/2$ of global hashpower overtakes an honest chain after $z$ confirmations, presenting an 8-row confirmation table on page~8 for $P < 0.001$ across $q \in \{0.10, 0.15, \dots, 0.45\}$.
+  \item \textbf{Section~6 (Incentive):} Argues informally that rational miners with less than $50\%$ of network hashpower maximize expected revenue by following the honest longest-chain rule, both during the block-subsidy era and after the transition to pure transaction fees.
+\end{itemize}
+
+Subsequent research showed that both sections require substantial mathematical refinement. On the settlement-security side (Section~11), Rosenfeld~\cite{Rosenfeld2014} and Grunspan and P\'{e}rez-Marco~\cite{Grunspan2017} pointed out that Nakamoto replaced the random honest waiting time (which induces a Negative Binomial distribution for attacker blocks) by its deterministic mean (inducing a Poisson approximation), systematically underestimating double-spending risk. Moreover, Nakamoto's calculation assumes zero network propagation delay ($\Delta = 0$); under bounded delay $\Delta > 0$, Pass, Seeman, and Shelat~\cite{PSS2017} and Ren~\cite{Ren2019} showed that honest forks degrade effective honest chain growth, lowering the maximum tolerable adversary hashpower strictly below $1/2$ and inflating required confirmation depths.
+
+On the incentive-compatibility side (Section~6), Eyal and Sirer~\cite{EyalSirer2014} discovered \emph{selfish mining}, demonstrating that an attacker with hashpower $\alpha > \frac{1-\gamma}{3-2\gamma}$ (where $\gamma \in [0,1]$ is the honest tie-breaking fraction) can earn strictly more than $\alpha$ of accepted main-chain blocks by withholding blocks to orphan honest work. Sapirshtein, Sompolinsky, and Zohar~\cite{SSZ2016} formulated optimal selfish mining as an infinite-state Markov decision process (MDP) and showed numerically that even at $\gamma = 0$, stubborn withholding strategies surpass honest revenue strictly below $\alpha = 1/3$ (in particular at $\alpha = 1/3$ itself). Finally, Carlsten, Kalodner, Weinberg, and Narayanan~\cite{Carlsten2016} proved that once block rewards transition to transaction fees alone, variance in mempool fees triggers \emph{undercutting attacks} in which rational miners intentionally fork high-fee tips rather than extending them.
+
+\subsection{Contributions and Scope}
+
+Rather than treating these findings as isolated asymptotic or numerical critiques, this paper constructs a complete, \emph{machine-checked} mathematical hardening of Sections~6 and~11 of Nakamoto's whitepaper, accompanied by a public, zero-search verification repository.\footnote{Repository: \url{https://github.com/ivan-fr/nakamoto-whitepaper-2-lean4}.} Our contributions are fourfold:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Complete Exact Zero-Delay Audit (Section~\ref{sec:sec11-zero}):} Using exact $O(z)$ central-binomial identities in pure-kernel Lean~4 and exact rational arithmetic, we certify both major conventions in the literature---Convention~A (\texttt{NB\_tie}, matching Nakamoto's $(q/p)^{z-k}$ catch-up exponent and Grunspan--P\'{e}rez-Marco~\cite[Eq.~(1)]{Grunspan2017}) and Convention~B (\texttt{Rosenfeld}, strict overtaking $a \ge h+1$ with zero pre-mine~\cite{Rosenfeld2014}). We prove that all 8/8 rows of Satoshi's page-8 table fail $P < 10^{-3}$ under \texttt{NB\_tie} and 5/8 rows ($q \ge 0.25$) fail even under \texttt{Rosenfeld}, and we certify exact minimum confirmation counts $z^*$ for $\varepsilon \in \{10^{-3}, 10^{-6}, 10^{-9}\}$.
+  \item \textbf{Tight Non-Asymptotic Bounded-Delay Bounds (Section~\ref{sec:sec11-delay}):} For the jumper-renewal model $X_i = \Delta + E_i$ with $\delta = \lambda\Delta \ge 0$, we prove the exact algebraic drift equivalence $q < q_{\max}(\delta) = \frac{2}{2+\delta+\sqrt{4+\delta^2}}$ and establish a non-asymptotic continuous-time zero-overshoot optional-stopping bound with exact factor $C^*(q,\delta) = \frac{1-qe^{\theta^*}}{1-q}$. Combined with the exact $K = K_{\mathrm{det}} + K_{\mathrm{nb}}$ convolution during the $z$-confirmation window, this bound is tight enough to collapse \emph{identically} to exact zero-delay formulas at $\delta = 0$ and certifies all $240$ confirmation counts across $40$ $(\delta, q)$ pairs in both 80-digit \texttt{mpmath.iv} and 256-bit FLINT-Arb.
+  \item \textbf{Infinite-State Rational Bellman Duals and 2-Miner Equilibria (Section~\ref{sec:sec6-mdp}):} Prior work~\cite{SSZ2016} solved truncated finite-horizon MDPs numerically without machine-checked infinite-state duals. We construct an exact rational dual certificate combining a finite core, a shifted linear upper half-plane, and a superharmonic exponential lower tail to prove infinite-state upper bounds over all $(a,h,f) \in \N^2 \times \{I,R,A\}$. We certify $17$ $(\alpha, \gamma)$ sandwiches (including exact $\mathrm{gap}=0$ honest-optimality proofs at $(1/4, 1/2)$ and $(8/25, 0)$), give a one-line universal proof of $\rho^*(\alpha,1) \le \frac{\alpha}{1-\alpha}$, formally refute Eyal--Sirer's $1/3$ threshold at $\gamma = 0$ via an explicit 73-state rational stationary witness in Lean~4 ($\rho = 0.333899 > 1/3$), and verify exact 2-miner normal-form Nash equilibria.
+  \item \textbf{Formally Verified Nakamoto~2.0 Protocol Upgrades (Section~\ref{sec:upgrades}):} We specify two minimal consensus-layer upgrades that eliminate both selfish mining and fee-only undercutting without sacrificing Nakamoto's longest-chain simplicity: \emph{Upgrade~6A} (Stale-Inclusive Total-Work DAA, universal threshold $\alpha^* = 1/2$ for all $\gamma \in [0,1]$, with explicit finite-window censorship bound $\le \alpha^L$) and \emph{Upgrade~6B} (Delayed Smoothed Fee Reservoir with Direct Inclusion Tip $(\phi, \epsilon)$, unconditionally anti-undercutting and anti-bribery with zero fee burning and $20\times$--$200\times$ variance reduction).
+\end{enumerate}
+
+\section{Hardening Section~11: Exact Zero-Delay Finality Audit}\label{sec:sec11-zero}
+
+Consider an honest network mining at Poisson rate $\lambda_h = p\lambda$ and an adversary mining at independent Poisson rate $\lambda_a = q\lambda$, where $p = 1 - q$, $0 < q < 1/2$, and $r = q/p < 1$. Under zero propagation delay ($\Delta = 0$), each new block is independently honest with probability $p$ and adversarial with probability $q$.
+
+\subsection{Exact Negative Binomial Identities and Conventions}
+
+Suppose a merchant waits for $z \ge 1$ honest blocks (confirmations) before releasing goods. Because the time until the $z$-th honest block is Erlang$(z, p\lambda)$, the number $K$ of blocks mined by the adversary during this waiting period follows the exact Negative Binomial distribution $\NB(z, p)$:
+\begin{equation}\label{eq:nb-pmf}
+  \Prob[K = k] \;=\; \binom{k + z - 1}{k} p^z q^k, \qquad k = 0, 1, 2, \dots
+\end{equation}
+Nakamoto~\cite[Section~11]{Nakamoto2008} approximated~\eqref{eq:nb-pmf} by a Poisson distribution with mean $\mu = z q / p$, obtaining
+\begin{equation}\label{eq:satoshi-pois}
+  P_{\mathrm{Sat}}(q, z) \;=\; 1 - \sum_{k=0}^{z} \frac{\mu^k e^{-\mu}}{k!} \left(1 - \left(\frac{q}{p}\right)^{z-k}\right),
+  \qquad \mu = z\,\frac{q}{p}.
+\end{equation}
+Two exact zero-delay conventions appear in the literature depending on whether a tie ($a = h$) counts as an attacker win and whether the attacker starts with a $0$-block pre-mine:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Convention~A (\texttt{NB\_tie}, Grunspan--P\'{e}rez-Marco~\cite[Eq.~(1)]{Grunspan2017}):} Matching Nakamoto's catch-up exponent $(q/p)^{z-k}$ in~\eqref{eq:satoshi-pois}, the adversary succeeds upon reaching $a \ge h$ (tie or overtake) from a $0$-block start (equivalently, strict overtaking with a $1$-block pre-mine):
+  \begin{equation}\label{eq:nb-tie-def}
+    P_{\mathrm{NB\_tie}}(q, z) \;=\; 1 - \sum_{k=0}^{z-1} \binom{k+z-1}{k} \left(p^z q^k - p^k q^z\right).
+  \end{equation}
+  \item \textbf{Convention~B (\texttt{Rosenfeld},~\cite{Rosenfeld2014}):} Starting from $0$ pre-mined blocks, the adversary must \emph{strictly} overtake the honest chain ($a \ge h + 1$), facing deficit $z - k + 1$ whenever $K = k \le z$:
+  \begin{equation}\label{eq:ros-def}
+    P_{\mathrm{Ros}}(q, z) \;=\; 1 - \sum_{k=0}^{z} \binom{k+z-1}{k} p^z q^k \left(1 - \left(\frac{q}{p}\right)^{z-k+1}\right).
+  \end{equation}
+\end{itemize}
+
+\begin{proposition}[Exact $O(z)$ Central-Binomial Reductions]\label{prop:exact-oz}
+For every $q \in (0, 1/2)$, $p = 1 - q$, and integer $z \ge 1$,
+\begin{align}
+  P_{\mathrm{NB\_tie}}(q, z) &\;=\; 1 - (p - q) \sum_{k=0}^{z-1} \binom{2k}{k} (pq)^k, \label{eq:nb-tie-oz} \\
+  P_{\mathrm{Ros}}(q, z) &\;=\; \frac{1}{2(1 - q)}\, P_{\mathrm{NB\_tie}}(q, z + 1). \label{eq:ros-oz}
+\end{align}
+\end{proposition}
+
+\begin{proof}
+Identity~\eqref{eq:nb-tie-oz} follows from the standard incomplete-beta representation $P_{\mathrm{NB\_tie}}(q, z) = I_{4pq}(z, 1/2)$~\cite{Grunspan2017} together with the recurrence $I_x(k+1, 1/2) - I_x(k, 1/2) = -\frac{\Gamma(k+1/2)}{\Gamma(k+1)\Gamma(1/2)} x^k (1-x)^{1/2} = -\binom{2k}{k} (pq)^k (p - q)$ for $x = 4pq$ and $\sqrt{1 - 4pq} = p - q > 0$, summing $k = 0, \dots, z-1$ from $I_x(0, 1/2) = 1$. For~\eqref{eq:ros-oz}, note that at $z = 0$, $P_{\mathrm{Ros}}(q, 0) = q/p$ while $P_{\mathrm{NB\_tie}}(q, 1)/(2p) = (1 - (p-q))/(2p) = 2q/(2p) = q/p$. For $z \ge 1$, taking the first difference in~\eqref{eq:ros-def} using Pascal's identity yields
+\[
+  P_{\mathrm{Ros}}(q, z) - P_{\mathrm{Ros}}(q, z - 1)
+  \;=\; -\frac{p - q}{2p} \binom{2z}{z} (pq)^z
+  \;=\; \frac{1}{2p}\Big(P_{\mathrm{NB\_tie}}(q, z+1) - P_{\mathrm{NB\_tie}}(q, z)\Big).
+\]
+Telescoping from $z = 0$ establishes~\eqref{eq:ros-oz} for all $z \ge 0$.
+\end{proof}
+
+Equation~\eqref{eq:nb-tie-oz} enables exact integer-cleared evaluation of $P_{\mathrm{NB\_tie}}(q_n/q_d, z)$ and $P_{\mathrm{Ros}}(q_n/q_d, z)$ with denominator $q_d^{2z-1}$ in $O(z)$ arithmetic operations and zero floating-point rounding.
+
+\subsection{Machine-Checked Audit of Satoshi's Page-8 Table}
+
+\begin{theorem}[Audit of Satoshi's 2008 Page-8 Table]\label{thm:satoshi-audit}
+Across all $8$ rows of Satoshi Nakamoto's $P < 0.001$ confirmation table~\cite[p.~8]{Nakamoto2008} ($q \in \{0.10, 0.15, 0.20, 0.25, 0.30, 0.35, 0.40, 0.45\}$ with $z_{\mathrm{Sat}} = 5, 8, 11, 15, 24, 41, 89, 340$):
+\begin{enumerate}[leftmargin=*,nosep]
+  \item Under exact Convention~A (\texttt{NB\_tie}), Satoshi's Poisson approximation strictly underestimates the true risk on every row ($P_{\mathrm{NB\_tie}}(q, z_{\mathrm{Sat}}) > P_{\mathrm{Sat}}(q, z_{\mathrm{Sat}})$) and \textbf{all 8/8 rows fail} $P < 10^{-3}$ (by factors ranging from $1.95\times$ at $q = 0.10$ to $9.02\times$ at $q = 0.45$).
+  \item Under exact Convention~B (\texttt{Rosenfeld}, strict overtaking with $0$-block pre-mine), rows $q \in \{0.10, 0.15, 0.20\}$ satisfy $P_{\mathrm{Ros}}(q, z_{\mathrm{Sat}}) < 10^{-3}$, whereas \textbf{5/8 rows ($q \ge 0.25$) still fail} $P < 10^{-3}$ (reaching $8.06 \times 10^{-3}$ at $q = 0.45$).
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Verified identically by pure-kernel reduction in Lean~4 (\code{satoshi_page8_all8_fail_nb_tie}, \code{satoshi_page8_rosenfeld_audit}, and \code{zero_delay_exact_min_z_1e3} in \code{Nakamoto2/Section11Exact.lean}) and cross-checked in exact \code{Fraction} / \code{Rational{BigInt}} plus 80-digit \code{mpmath.iv} and 256-bit FLINT-Arb. Table~\ref{tab:sec11-zero} records all audited probabilities and exact minimal confirmations $z^*$.
+\end{proof}
+
+\begin{table}[htbp]
+\centering
+\caption{Exact zero-delay audit of Satoshi's (2008) page-8 table ($P < 10^{-3}$) and certified exact minimal confirmations $z^*$ at $\varepsilon = (10^{-3},\, 10^{-6},\, 10^{-9})$ under both \code{NB_tie} and \code{Rosenfeld} conventions.}
+\label{tab:sec11-zero}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}rrcccccc@{}}
+\toprule
+$q$ & $z_{\mathrm{Sat}}$ & $P_{\mathrm{Sat}}$ & $P_{\mathrm{NB\_tie}}$ & $P_{\mathrm{Ros}}$ & Fails & $z^*_{\mathrm{NB\_tie}}\;(-3/-6/-9)$ & $z^*_{\mathrm{Ros}}\;(-3/-6/-9)$ \\
+\midrule
+$0.10$ & $5$   & $9.137\times 10^{-4}$ & $\mathbf{1.782\times 10^{-3}}$ & $3.286\times 10^{-4}$          & \code{NB} & $6/12/19$       & $4/11/17$ \\
+$0.15$ & $8$   & $4.223\times 10^{-4}$ & $\mathbf{1.219\times 10^{-3}}$ & $3.471\times 10^{-4}$          & \code{NB} & $9/19/28$       & $7/17/27$ \\
+$0.20$ & $11$  & $5.601\times 10^{-4}$ & $\mathbf{1.939\times 10^{-3}}$ & $7.467\times 10^{-4}$          & \code{NB} & $13/28/43$      & $11/26/41$ \\
+$0.25$ & $15$  & $9.411\times 10^{-4}$ & $\mathbf{3.569\times 10^{-3}}$ & $\mathbf{1.736\times 10^{-3}}$ & Both      & $20/42/66$      & $17/40/63$ \\
+$0.30$ & $24$  & $8.106\times 10^{-4}$ & $\mathbf{4.001\times 10^{-3}}$ & $\mathbf{2.359\times 10^{-3}}$ & Both      & $32/69/108$     & $29/67/105$ \\
+$0.35$ & $41$  & $9.523\times 10^{-4}$ & $\mathbf{5.563\times 10^{-3}}$ & $\mathbf{3.855\times 10^{-3}}$ & Both      & $58/128/199$    & $55/124/195$ \\
+$0.40$ & $89$  & $9.866\times 10^{-4}$ & $\mathbf{7.106\times 10^{-3}}$ & $\mathbf{5.658\times 10^{-3}}$ & Both      & $133/294/458$   & $128/289/453$ \\
+$0.45$ & $340$ & $9.947\times 10^{-4}$ & $\mathbf{8.968\times 10^{-3}}$ & $\mathbf{8.061\times 10^{-3}}$ & Both      & $539/1191/1858$ & $530/1181/1847$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Hardening Section~11: Non-Asymptotic Bounded-Delay Security}\label{sec:sec11-delay}
+
+Real peer-to-peer networks exhibit positive block propagation delay $\Delta > 0$ (e.g., $\Delta \approx 10$\,s over a $600$\,s mean block interval gives dimensionless delay $\delta = \lambda\Delta = 1/60$). Following the worst-case \emph{jumper} (or \emph{honest-renewal}) lower bound on honest chain growth~\cite{PSS2017,Ren2019}, once an honest miner discovers a new record height at time $T_{i-1}$, it takes at most $\Delta$ for that height to propagate to all honest miners, after which the next honest height increase takes an independent exponential time $E_i \sim \Exp(\lambda_h)$. Thus the $i$-th honest height-advancing renewal interval is stochastically dominated by
+\begin{equation}\label{eq:jumper}
+  X_i \;=\; \Delta + E_i, \qquad E_i \stackrel{\text{i.i.d.}}{\sim} \Exp(\lambda_h), \qquad \lambda_h = (1 - q)\lambda,
+\end{equation}
+while a rushing adversary suffers zero internal delay and mines blocks as an independent Poisson process $N_a(t)$ of rate $\lambda_a = q\lambda$. Normalizing time units so that $\lambda = 1$, we have $\Delta = \delta \ge 0$, $\lambda_a = q$, and $\lambda_h = p = 1 - q$.
+
+\subsection{Exact Security Threshold under Bounded Delay}
+
+During each honest renewal interval $X_i = \delta + E_i$, the adversary mines $A_i = A_i^{\mathrm{det}} + A_i^{\mathrm{exp}}$ blocks, where $A_i^{\mathrm{det}} \sim \Pois(q\delta)$ and $A_i^{\mathrm{exp}} \sim \Geom_0(p)$ ($\Prob[A_i^{\mathrm{exp}} = m] = pq^m$, $m \ge 0$) are independent. Thus $\E[A_i] = q\delta + q/p$.
+
+\begin{theorem}[Exact Bounded-Delay Drift Threshold]\label{thm:delay-threshold}
+The net adversarial drift $\E[A_i - 1]$ is strictly negative if and only if
+\begin{equation}\label{eq:drift-quad}
+  \delta q^2 - (2 + \delta) q + 1 \;>\; 0
+  \quad\Longleftrightarrow\quad
+  q \;<\; q_{\max}(\delta) \;=\; \frac{2}{2 + \delta + \sqrt{4 + \delta^2}}.
+\end{equation}
+In particular, $q_{\max}(\delta)$ is strictly decreasing in $\delta \ge 0$, smooth at $\delta = 0$ with $q_{\max}(0) = 1/2$, and free of removable $0/0$ cancellation.
+\end{theorem}
+
+\begin{proof}
+Since $p = 1 - q > 0$, the condition $q/p + q\delta < 1$ is equivalent to $q + q(1-q)\delta < 1 - q$, which rearranges to $\delta q^2 - (2+\delta)q + 1 > 0$. For $\delta > 0$, the smaller root is $\frac{2 + \delta - \sqrt{4 + \delta^2}}{2\delta}$, and rationalizing via the exact identity $(2+\delta - s)(2+\delta + s) = 4\delta$ (for $s = \sqrt{4 + \delta^2}$) gives $q_{\max}(\delta) = \frac{2}{2 + \delta + \sqrt{4+\delta^2}}$, which extends continuously to $q_{\max}(0) = 1/2$. Both algebraic identities are formally verified in Lean~4 (\texttt{bounded\_delay\_threshold\_quadratic} and \texttt{q\_max\_rationalization}).
+\end{proof}
+
+\subsection{Zero-Overshoot Continuous-Time Optional Stopping Theorem}
+
+For $\theta \in [0, -\ln q)$, the moment generating function of the single-renewal increment $A_i - 1$ is
+\begin{equation}\label{eq:mgf-phi}
+  \phi(\theta) \;=\; \E\big[e^{\theta(A_i - 1)}\big]
+  \;=\; e^{-\theta + q\delta(e^\theta - 1)}\,\frac{1 - q}{1 - q e^\theta}.
+\end{equation}
+Direct differentiation gives
+\[
+  (\ln\phi)'(\theta) \;=\; -1 + q\delta e^\theta + \frac{q e^\theta}{1 - q e^\theta},
+  \qquad
+  (\ln\phi)''(\theta) \;=\; q\delta e^\theta + \frac{q e^\theta}{(1 - q e^\theta)^2} \;>\; 0,
+\]
+so $\ln\phi$ is strictly convex on $[0, -\ln q)$ with $\phi(0) = 1$, $(\ln\phi)'(0) = \E[A_i - 1] < 0$ whenever $q < q_{\max}(\delta)$, and $\lim_{\theta \uparrow -\ln q} \phi(\theta) = +\infty$. Hence there exists a \emph{unique} Cram\'{e}r--Lundberg root $\theta^* = \theta^*(q,\delta) \in (0, -\ln q)$ satisfying $\phi(\theta^*) = 1$. Define the zero-overshoot prefactor
+\begin{equation}\label{eq:cstar}
+  C^*(q, \delta) \;=\; \frac{1 - q e^{\theta^*}}{1 - q} \;\in\; (0, 1).
+\end{equation}
+
+\begin{theorem}[Non-Asymptotic Zero-Overshoot Catch-Up Bound]\label{thm:zero-overshoot}
+Suppose $q < q_{\max}(\delta)$, and let $H(t) = \max\{n \ge 0 : T_n \le t\}$ count honest jumper renewals at times $T_n = \sum_{i=1}^n (\delta + E_i)$ (with $T_0 = 0$). Then for every integer deficit $d \ge 1$,
+\begin{equation}\label{eq:catchup-bound}
+  \Prob\!\left[\sup_{t \ge 0} \big(N_a(t) - H(t)\big) \ge d\right]
+  \;\le\; C^*(q, \delta)\, e^{-\theta^*(d - 1)}.
+\end{equation}
+Furthermore, at $\delta = 0$, $\theta^* = \ln(p/q)$ and $C^*(q, 0) = q/p = e^{-\theta^*}$, so~\eqref{eq:catchup-bound} collapses identically to the exact gambler's ruin probability $(q/p)^d$ with zero slack.
+\end{theorem}
+
+\begin{proof}
+Let $S_n = N_a(T_n) - n = \sum_{i=1}^n (A_i - 1)$ be the discrete-time net adversarial gain at renewal epochs. By~\eqref{eq:mgf-phi} and $\phi(\theta^*) = 1$, the process $Z_n = e^{\theta^* S_n}$ is a nonnegative martingale with $Z_0 = 1$. Define the continuous-time first hitting time $\tau = \inf\{t \ge 0 : N_a(t) - H(t) = d\}$ and the discrete-time renewal index $\sigma = \inf\{n \ge 1 : T_n > \tau\}$ marking the end of the interval in which $\tau$ occurs (so $\{\sigma < \infty\} = \{\tau < \infty\}$).
+
+Because $N_a(t)$ is a simple Poisson process with unit upward jumps $+1$ and $H(t)$ only jumps upward (decreasing $N_a - H$), on $\{\tau < \infty\}$ we hit level $d$ with \emph{exact zero overshoot}: $N_a(\tau) - H(\tau) = d$, and $\tau \in [T_{\sigma-1}, T_\sigma)$. We condition on $\mathcal{F}_\tau$ in two exhaustive cases:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \emph{Exponential phase} ($\tau \in [T_{\sigma-1} + \delta, T_\sigma)$): By the memoryless property of $E_\sigma \sim \Exp(p)$, the remaining time $T_\sigma - \tau$ is $\Exp(p)$ independent of $\mathcal{F}_\tau$. Hence the adversary mines $A_{\mathrm{rem}} \sim \Geom_0(p)$ blocks before the honest block lands at $T_\sigma$, giving $S_\sigma = d + A_{\mathrm{rem}} - 1$ and
+  \[
+    \E\!\left[Z_\sigma \mid \mathcal{F}_\tau\right]
+    \;=\; e^{\theta^*(d-1)} \E\!\left[e^{\theta^* A_{\mathrm{rem}}}\right]
+    \;=\; e^{\theta^*(d-1)} \frac{p}{1 - q e^{\theta^*}}
+    \;=\; \frac{e^{\theta^*(d-1)}}{C^*(q,\delta)}.
+  \]
+  \item \emph{Deterministic delay phase} ($\tau \in [T_{\sigma-1}, T_{\sigma-1} + \delta)$): Let $r = (T_{\sigma-1} + \delta) - \tau \in (0, \delta]$ be the remaining deterministic delay. Then $T_\sigma - \tau = r + E_\sigma$, so $A_{\mathrm{rem}} = A_{\mathrm{det}}(r) + A_{\mathrm{exp}}$ with independent $A_{\mathrm{det}}(r) \sim \Pois(qr)$ and $A_{\mathrm{exp}} \sim \Geom_0(p)$. Since $qr(e^{\theta^*} - 1) \ge 0$,
+  \[
+    \E\!\left[Z_\sigma \mid \mathcal{F}_\tau\right]
+    \;=\; e^{\theta^*(d-1)} e^{qr(e^{\theta^*} - 1)} \frac{p}{1 - q e^{\theta^*}}
+    \;\ge\; \frac{e^{\theta^*(d-1)}}{C^*(q,\delta)}.
+  \]
+\end{enumerate}
+Applying the Optional Stopping Theorem to the bounded stopping times $\sigma \wedge N$ gives $1 = \E[Z_0] = \E[Z_{\sigma \wedge N}] \ge \E[Z_\sigma \mathbf{1}_{\{\sigma \le N\}}]$. Letting $N \to \infty$ by monotone convergence (or Fatou's lemma) and using the tower property yields
+\[
+  1 \;\ge\; \E\!\left[\E[Z_\sigma \mid \mathcal{F}_\tau]\mathbf{1}_{\{\tau < \infty\}}\right]
+  \;\ge\; \frac{e^{\theta^*(d-1)}}{C^*(q,\delta)}\, \Prob[\tau < \infty],
+\]
+which rearranges immediately to~\eqref{eq:catchup-bound}. At $\delta = 0$, Case~2 has probability $0$, Case~1 is an equality, and $\theta^* = \ln(p/q)$ yields $C^*(q,0) e^{-\theta^*(d-1)} = (q/p)^d$.
+\end{proof}
+
+\begin{corollary}[Bounded-Delay Convolution Confirmation Bound]\label{cor:delay-conv}
+Over the $z$-confirmation waiting window $T_z = z\delta + \sum_{i=1}^z E_i$, the adversary mines $K = K_{\mathrm{det}} + K_{\mathrm{nb}}$ blocks, with independent $K_{\mathrm{det}} \sim \Pois(qz\delta)$ and $K_{\mathrm{nb}} \sim \NB(z, p)$. Consequently, the double-spending probability under tie-inclusive (\code{tie}, $M = z - 1$, $d = z - k$) and strict-overtaking (\code{strict}, $M = z$, $d = z - k + 1$) conventions satisfies
+\begin{equation}\label{eq:conv-bound}
+  P_{\mathrm{mode}}(q, \delta, z)
+  \;\le\; B_{\mathrm{mode}}(q, \delta, z)
+  \;:=\; \Prob[K > M] + C^*(q,\delta) \sum_{k=0}^{M} \Prob[K = k]\, e^{-\theta^*(M - k)},
+\end{equation}
+which can be evaluated in $O(z)$ operations via prefix sums of $\NB(z, p)$ and collapses identically to $P_{\mathrm{NB\_tie}}(q, z)$ and $P_{\mathrm{Ros}}(q, z)$ when $\delta = 0$.
+\end{corollary}
+
+Table~\ref{tab:sec11-delay} summarizes our certified non-asymptotic confirmation counts across five network delay regimes $\delta \in \{0, 1/60, 0.05, 0.10, 0.20\}$ and all eight adversary fractions $q \in \{0.10, \dots, 0.45\}$. Every entry in the full $40$-row, $240$-value archive (\code{data/section11_bounded_delay_table.json}) is independently certified in both 80-digit \code{mpmath.iv} and 256-bit FLINT-Arb to satisfy $B(z^*)^{\mathrm{hi}} < \varepsilon$ and $B(z^* - 1)^{\mathrm{lo}} \ge \varepsilon$. Notice that near the security cliff ($q = 0.45$), increasing network delay from $\delta = 0$ to $\delta = 0.20$ reduces $q_{\max}(\delta)$ from $0.5000$ to $0.4751$ and inflates required confirmations at $\varepsilon = 10^{-3}$ by nearly $4\times$ (from $539$ to $2{,}128$).
+
+\begin{table}[htbp]
+\centering
+\caption{Certified non-asymptotic bounded-delay confirmation counts $z^*_{\mathrm{tie}}$ (and $z^*_{\mathrm{strict}}$ in parentheses) for $\varepsilon = 10^{-3}$ and $\varepsilon = 10^{-6}$ across $\delta = \lambda\Delta \in \{0, 1/60, 0.05, 0.10, 0.20\}$. All 240 counts (including $\varepsilon = 10^{-9}$) are certified in 80-digit \texttt{mpmath.iv} and 256-bit FLINT-Arb.}
+\label{tab:sec11-delay}
+\small
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}rccccc@{}}
+\toprule
+ & $\delta = 0$ & $\delta = 1/60$ & $\delta = 0.05$ & $\delta = 0.10$ & $\delta = 0.20$ \\
+$q$ & $q_{\max}=0.50000$ & $q_{\max}=0.49792$ & $q_{\max}=0.49375$ & $q_{\max}=0.48751$ & $q_{\max}=0.47506$ \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Target failure probability $\varepsilon = 10^{-3}$: $z^*_{\mathrm{tie}}\;(z^*_{\mathrm{strict}})$}} \\
+$0.10$ & $6\;(4)$     & $6\;(5)$     & $6\;(5)$     & $6\;(5)$     & $7\;(5)$ \\
+$0.15$ & $9\;(7)$     & $9\;(7)$     & $9\;(7)$     & $9\;(7)$     & $10\;(8)$ \\
+$0.20$ & $13\;(11)$   & $13\;(11)$   & $13\;(11)$   & $14\;(12)$   & $15\;(13)$ \\
+$0.25$ & $20\;(17)$   & $20\;(18)$   & $20\;(18)$   & $21\;(19)$   & $23\;(21)$ \\
+$0.30$ & $32\;(29)$   & $32\;(30)$   & $34\;(31)$   & $36\;(33)$   & $41\;(37)$ \\
+$0.35$ & $58\;(55)$   & $60\;(56)$   & $63\;(59)$   & $69\;(65)$   & $82\;(78)$ \\
+$0.40$ & $133\;(128)$ & $139\;(134)$ & $151\;(146)$ & $173\;(167)$ & $234\;(227)$ \\
+$0.45$ & $539\;(530)$ & $587\;(577)$ & $704\;(692)$ & $955\;(942)$ & $2128\;(2108)$ \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Target failure probability $\varepsilon = 10^{-6}$: $z^*_{\mathrm{tie}}\;(z^*_{\mathrm{strict}})$}} \\
+$0.10$ & $12\;(11)$   & $13\;(11)$   & $13\;(11)$   & $13\;(11)$   & $13\;(12)$ \\
+$0.20$ & $28\;(26)$   & $28\;(26)$   & $29\;(26)$   & $30\;(27)$   & $32\;(29)$ \\
+$0.30$ & $69\;(67)$   & $71\;(68)$   & $74\;(71)$   & $78\;(75)$   & $88\;(85)$ \\
+$0.40$ & $294\;(289)$ & $306\;(301)$ & $333\;(328)$ & $381\;(375)$ & $514\;(507)$ \\
+$0.45$ & $1191\;(1181)$ & $1296\;(1286)$ & $1553\;(1542)$ & $2110\;(2096)$ & $4700\;(4679)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Hardening Section~6: Infinite-State Rational Bellman Proofs and 2-Miner Equilibria}\label{sec:sec6-mdp}
+
+We now turn to Satoshi's Section~6 incentive thesis under the standard Sapirshtein--Sompolinsky--Zohar (SSZ) selfish-mining MDP~\cite{SSZ2016}. An adversary controls hashpower $\alpha \in (0, 1/2)$, honest miners control $p = 1 - \alpha$, and during a tie race a fraction $\gamma \in [0, 1]$ of honest hashpower mines atop the adversary's published branch.
+
+\subsection{Infinite-State MDP Formulation and Rational Bellman Duals}
+
+The SSZ state space is $\mathcal{S} = \{(a, h, f) \in \N^2 \times \{I, R, A\} : f = A \implies a \ge h \ge 1\}$, where $a$ is the adversary's private branch length, $h$ is the honest public branch length, and $f \in \{I, R, A\}$ denotes \emph{irrelevant}, \emph{relevant}, or \emph{active} tie-race status. At each state $s = (a, h, f)$, the permissible actions are:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Adopt:} Discard private chain, earning $(R_{\mathrm{att}}, R_{\mathrm{tot}}) = (0, h)$ and transitioning to $(0, 0, I)$.
+  \item \textbf{Override} (if $a > h$): Publish $h+1$ blocks, earning $(h+1, h+1)$ and transitioning to $(a - h - 1, 0, I)$.
+  \item \textbf{Wait:} Mine without publishing. If $f \in \{I, R\}$, transition to $(a+1, h, I)$ with prob.\ $\alpha$ and $(a, h+1, R)$ with prob.\ $p$. If $f = A$, transition to $(a+1, h, A)$ with prob.\ $\alpha$; with prob.\ $\gamma p$, an honest miner extends the attacker's branch, earning $(h, h)$ and transitioning to $(a-h, 1, R)$; with prob.\ $(1-\gamma)p$, transition to $(a, h+1, R)$.
+  \item \textbf{Match} (if $f = R$ and $a \ge h \ge 1$): Immediately enter active tie state $(a, h, A)$.
+\end{itemize}
+By standard fractional-renewal MDP linearization~\cite{SSZ2016}, the maximum long-run relative revenue $\rho^*(\alpha, \gamma) = \sup_\pi \frac{\E_\pi[R_{\mathrm{att}}]}{\E_\pi[R_{\mathrm{tot}}]}$ satisfies $\rho^*(\alpha, \gamma) \le \rho$ if there exists a bounded-below (linearly controlled) potential $V : \mathcal{S} \to \R$ with $V(0, 0, I) = 0$ satisfying the \emph{Bellman superharmonic inequalities} at every $(a, h, f) \in \mathcal{S}$:
+\begin{align}
+  -\rho h &\;\le\; V(a,h,f), \label{eq:bell-adopt} \\
+  (1-\rho)(h+1) + V(a-h-1, 0, I) &\;\le\; V(a,h,f) \qquad (a > h), \label{eq:bell-ov} \\
+  \alpha V(a+1, h, I) + p V(a, h+1, R) &\;\le\; V(a,h,f) \qquad (f \in \{I, R\}), \label{eq:bell-wir} \\
+  \alpha V(a+1, h, A) + \gamma p\big((1-\rho)h + V(a-h, 1, R)\big) &\nonumber\\
+  +\; (1-\gamma)p V(a, h+1, R) &\;\le\; V(a,h,A), \label{eq:bell-wa} \\
+  V(a, h, A) &\;\le\; V(a, h, R) \qquad (a \ge h \ge 1). \label{eq:bell-match}
+\end{align}
+
+\begin{theorem}[Universal Closed-Form Upper Bound at $\gamma = 1$]\label{thm:gamma1-univ}
+For every rational $\alpha \in (0, 1/2)$, the linear potential $V(a, h) = a - \frac{\alpha}{1-\alpha} h$ satisfies all infinite-state Bellman inequalities~\eqref{eq:bell-adopt}--\eqref{eq:bell-match} at $\gamma = 1$ and $\rho = \frac{\alpha}{1-\alpha}$. Hence $\rho^*(\alpha, 1) \le \frac{\alpha}{1-\alpha}$ universally.
+\end{theorem}
+
+\begin{proof}
+Cleared of denominator $p = 1 - \alpha > 0$, the numerator $p a - \alpha h$ satisfies adopt ($-\alpha h \le p a - \alpha h$ since $p a \ge 0$), override ($(p - \alpha)(h+1) + p(a-h-1) = p a - \alpha h - \alpha \le p a - \alpha h$), wait$_{I/R}$ ($\alpha(p(a+1)-\alpha h) + p(p a - \alpha(h+1)) = (p+\alpha)(p a - \alpha h)$ identically), and wait$_A$ at $\gamma = 1$ (where $(p-\alpha)h + p(a-h) - \alpha = p a - \alpha(h+1)$ identically). Formally verified in Lean~4 (\texttt{nakamoto\_gamma1\_universal}).
+\end{proof}
+
+\begin{theorem}[Infinite-State Bellman Dual at $(\alpha, \gamma) = (1/4, 1/2)$]\label{thm:6c-exact}
+In standard Nakamoto consensus at $(\alpha, \gamma) = (1/4, 1/2)$, honest mining is optimal over the entire infinite state space $\mathcal{S}$: $\rho^*(1/4, 1/2) = 1/4$.
+\end{theorem}
+
+\begin{proof}
+Because honest mining achieves $\rho = 1/4$, it suffices to exhibit an exact rational potential $V$ over all $(a,h,f) \in \mathcal{S}$ satisfying~\eqref{eq:bell-adopt}--\eqref{eq:bell-match} at $\rho = 1/4$. We stitch three exact rational regions with core radius $M = 6$:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \emph{Finite Core} ($a \le 6, h \le 6$): Explicit rational table $v_{\mathrm{core}}(a,h,f) \in \Q$ with $v_{\mathrm{core}}(0,0,I) = 0$ and $v_{\mathrm{core}}(0,1,R) = -1/4$.
+  \item \emph{Infinite Upper Half-Plane} ($a > h$, $\max(a,h) > 6$): Shifted affine plane $U(a,h) = \frac{9a - 3h - 3}{8}$.
+  \item \emph{Infinite Lower Tail} ($a \le h$, $\max(a,h) > 6$): Superharmonic geometric tail $V_{\mathrm{tail}}(a,h) = -\frac{h}{4} + (h+1)\cdot 3^{-(h-a+1)}$ (with diagonal active/match cap $V_{\mathrm{diag}}(h) = \frac{5h+1}{12}$ when $a = h$ and $f \in \{R, A\}$).
+\end{enumerate}
+The finite core plus a $2$-cell seam collar ($0 \le a, h \le 8$, $532$ exact rational inequalities) and core-to-plane dominance ($v_{\mathrm{core}}(d,0,I) \le U(d,0)$ and $v_{\mathrm{core}}(d,1,R) \le U(d,1)$ for $1 \le d \le 6$) are verified by pure-kernel reduction (\code{nakamoto_6c_core_and_seam_verified}). For all $a > h$, $U(a,h)$ satisfies adopt, exact wait$_{I/R}$ equality, and override (\code{nakamoto_6c_infinite_upper_plane}). For all $a \le h$, $V_{\mathrm{tail}}$ satisfies adopt, wait$_{I/R}$ (reducing to $4 \le 3 \cdot 3^{h-a+1}$ for $h \ge a+1$), and diagonal dominance $\max(V_{\mathrm{tail}}(h,h), V_{\mathrm{diag}}(h)) \le U(h,h)$ for all $h \ge 2$ (\code{nakamoto_6c_infinite_lower_tail}).
+\end{proof}
+
+\subsection{Certified Refutation of Eyal--Sirer's $1/3$ Threshold at $\gamma = 0$}
+
+Eyal and Sirer's original SM1 strategy~\cite{EyalSirer2014} becomes profitable at $\alpha > \frac{1-\gamma}{3-2\gamma}$, which equals $1/3$ when $\gamma = 0$. Sapirshtein et al.~\cite{SSZ2016} showed numerically that optimal stubborn policies beat honest mining at $\alpha = 1/3, \gamma = 0$ (with threshold $\alpha^*(\gamma=0) \approx 0.329$). We convert this into a pure-kernel machine-checked theorem.
+
+\begin{theorem}[Formal Rational Refutation of $\alpha^*(\gamma = 0) = 1/3$]\label{thm:6d-refute}
+At $(\alpha, \gamma) = (1/3, 0)$, there exists an explicit $73$-state stationary stubborn-mining Markov chain $(\mu, P)$ with nonnegative integer unnormalized stationary weights $\mu \in \Z_{\ge 0}^{73}$ satisfying $3\mu = \mu P$ identically and exact relative revenue
+\[
+  \rho(\pi_{73})
+  \;=\; \frac{33{,}412{,}881{,}968{,}742{,}139}{100{,}068{,}742{,}903{,}403{,}259}
+  \;\approx\; 0.333899287623
+  \;>\; \frac{1}{3}
+  \quad (+5.660 \times 10^{-4}).
+\]
+\end{theorem}
+
+\begin{proof}
+Verified by pure-kernel integer reduction in Lean~4 (\code{ssz_beats_one_third_at_gamma_zero}) and independently cross-checked in Python \code{Fraction} and Julia \code{Rational{BigInt}}.
+\end{proof}
+
+Table~\ref{tab:sec6-sandwiches} reports all $17$ certified infinite-state Bellman sandwiches archived in \code{data/section6_bellman_sandwiches.json}. Note that at $(1/3, 0)$, a larger $293$-state stationary policy tightens the lower bound from the compact Lean-embedded $73$-state witness ($0.333899$) to $0.336669$, bracketing $\rho^*(1/3, 0) \in [0.336669, 0.337059]$. At $(1/4, 1/2)$ and $(8/25, 0)$, the dual achieves exact $\mathrm{gap} = 0$, certifying honest optimality; at the Eyal--Sirer boundary points $(1/6, 3/4)$ and $(3/10, 1/4)$, the archived dual brackets $\rho^*$ within $\mathrm{gap} = 10^{-12}$.
+
+\begin{table}[htbp]
+\centering
+\caption{Certified infinite-state Bellman sandwiches $\rho_{\mathrm{lo}} \le \rho^*(\alpha, \gamma) \le \rho_{\mathrm{hi}}$ across $17$ $(\alpha, \gamma)$ regimes (\code{data/section6_bellman_sandwiches.json}).}
+\label{tab:sec6-sandwiches}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}rrcccccr@{}}
+\toprule
+$\alpha$ & $\gamma$ & $\rho_{\mathrm{lo}}$ & $\rho_{\mathrm{hi}}$ & Gap & Core $M$ & Reach.\ States & Honest Opt. \\
+\midrule
+$1/4$  & $1/2$ & $0.250000000$ & $0.250000000$ & $0$                 & $10$ & $2$   & Exact (Lean Thm.~\ref{thm:6c-exact}) \\
+$8/25$ & $0$   & $0.320000000$ & $0.320000000$ & $0$                 & $14$ & $2$   & Exact ($\mathrm{gap}=0$) \\
+$1/6$  & $3/4$ & $0.166666667$ & $0.166666667$ & $1.000 \times 10^{-12}$ & $10$ & $2$   & Boundary ($\le 10^{-12}$) \\
+$3/10$ & $1/4$ & $0.300000000$ & $0.300000000$ & $1.000 \times 10^{-12}$ & $12$ & $2$   & Boundary ($\le 10^{-12}$) \\
+$1/3$  & $0$   & $0.336669471$ & $0.337058683$ & $3.892 \times 10^{-4}$  & $16$ & $293$ & Refuted ($>1/3$) \\
+$1/4$  & $1$   & $0.333333320$ & $0.333333333$ & $1.331 \times 10^{-8}$  & $16$ & $375$ & No ($\rho_{\mathrm{hi}}=1/3$) \\
+$3/10$ & $1/2$ & $0.326871290$ & $0.326891314$ & $2.002 \times 10^{-5}$  & $16$ & $217$ & No \\
+$3/10$ & $1$   & $0.428570788$ & $0.428571429$ & $6.410 \times 10^{-7}$  & $16$ & $383$ & No ($\rho_{\mathrm{hi}}=3/7$) \\
+$7/20$ & $0$   & $0.370267972$ & $0.370818835$ & $5.509 \times 10^{-4}$  & $18$ & $367$ & No \\
+$7/20$ & $1/2$ & $0.430153693$ & $0.430312025$ & $1.583 \times 10^{-4}$  & $18$ & $368$ & No \\
+$7/20$ & $1$   & $0.538455656$ & $0.538461538$ & $5.882 \times 10^{-6}$  & $18$ & $511$ & No ($\rho_{\mathrm{hi}}=7/13$) \\
+$2/5$  & $0$   & $0.485882873$ & $0.489310532$ & $3.428 \times 10^{-3}$  & $20$ & $471$ & No \\
+$2/5$  & $1/2$ & $0.572282795$ & $0.572960117$ & $6.773 \times 10^{-4}$  & $20$ & $473$ & No \\
+$2/5$  & $1$   & $0.666575947$ & $0.666666667$ & $9.072 \times 10^{-5}$  & $20$ & $640$ & No ($\rho_{\mathrm{hi}}=2/3$) \\
+$9/20$ & $0$   & $0.650880275$ & $0.676137173$ & $2.526 \times 10^{-2}$  & $22$ & $581$ & No \\
+$9/20$ & $1/2$ & $0.756070064$ & $0.761483654$ & $5.414 \times 10^{-3}$  & $22$ & $644$ & No \\
+$9/20$ & $1$   & $0.813429409$ & $0.818181818$ & $4.752 \times 10^{-3}$  & $18$ & $551$ & No ($\rho_{\mathrm{hi}}=9/11$) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Exact 2-Miner Normal-Form Nash Equilibria}
+
+When two strategic pools with hashpowers $\alpha_1, \alpha_2$ ($\alpha_1 + \alpha_2 < 1$) choose between honest mining ($H$) and Eyal--Sirer selfish mining ($\mathrm{SM1}$) against an honest residual population $1 - \alpha_1 - \alpha_2$, unilateral deviation payoffs are governed by the exact closed form~\cite{EyalSirer2014}
+\[
+  R_{\mathrm{SM1}}(\alpha, \gamma)
+  \;=\; \frac{\alpha(1-\alpha)^2\big(4\alpha + \gamma(1-2\alpha)\big) - \alpha^3}{1 - \alpha\big(1 + (2-\alpha)\alpha\big)},
+\]
+giving $u(\mathrm{SM1}, H) = \big(R_{\mathrm{SM1}}(\alpha_1, \gamma),\; \frac{\alpha_2}{1-\alpha_1}(1 - R_{\mathrm{SM1}}(\alpha_1, \gamma))\big)$ and symmetrically for $(H, \mathrm{SM1})$, while $u(\mathrm{SM1}, \mathrm{SM1})$ is evaluated from the exact 2-miner Markov chain. Table~\ref{tab:sec6-nash} lists the certified Nash classifications across six representative games (\texttt{data/section6\_two\_miner\_nash.json}). Remarkably, at $(\alpha_1, \alpha_2, \gamma) = (1/4, 1/4, 1/2)$, \emph{both} $(H, H)$ and $(\mathrm{SM1}, \mathrm{SM1})$ coexist as pure Nash equilibria, and in every $(\mathrm{SM1}, \mathrm{SM1})$ equilibrium both strategic pools earn strictly above $\alpha_i$ at the expense of the uncoordinated honest minority (hence no Miner's Dilemma occurs in any of the six regimes).
+
+\begin{table}[htbp]
+\centering
+\caption{Exact normal-form 2-miner Nash equilibrium classifications between Honest ($H$) and Eyal--Sirer ($\mathrm{SM1}$) strategies (\texttt{data/section6\_two\_miner\_nash.json}).}
+\label{tab:sec6-nash}
+\small
+\setlength{\tabcolsep}{5.5pt}
+\begin{tabular}{@{}rrrccccl@{}}
+\toprule
+$\alpha_1$ & $\alpha_2$ & $\gamma$ & $(H,H)$ & $(\mathrm{SM1},H)$ & $(H,\mathrm{SM1})$ & $(\mathrm{SM1},\mathrm{SM1})$ & $u(\mathrm{SM1}, \mathrm{SM1}) = (u_1, u_2)$ \\
+\midrule
+$1/5$  & $1/5$  & $0$   & Yes & No  & No & No  & $(0.159374,\; 0.159374)$ \\
+$1/4$  & $1/4$  & $1/2$ & Yes & No  & No & Yes & $(0.263948,\; 0.263948)$ \\
+$3/10$ & $3/10$ & $1/2$ & No  & No  & No & Yes & $(0.351941,\; 0.351941)$ \\
+$7/20$ & $7/20$ & $0$   & No  & No  & No & Yes & $(0.434842,\; 0.434842)$ \\
+$7/20$ & $7/20$ & $1/2$ & No  & No  & No & Yes & $(0.439939,\; 0.439939)$ \\
+$2/5$  & $1/4$  & $1/2$ & No  & Yes & No & No  & $(0.657244,\; 0.167760)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Nakamoto~2.0 Protocol Upgrades (6A and 6B)}\label{sec:upgrades}
+
+The vulnerabilities audited in Section~\ref{sec:sec6-mdp} stem from two specific accounting choices in Bitcoin's original design: (i) the difficulty adjustment algorithm (DAA) counts only \emph{main-chain} blocks, allowing an attacker to depress difficulty by orphaning honest work, and (ii) each block pays $100\%$ of its included transaction fees immediately ($\phi = \epsilon = 1$), creating severe reward spikes once the subsidy decays. We specify and formally prove two minimal upgrades that resolve both flaws.
+
+\subsection{Upgrade~6A: Stale-Inclusive Total-Work Difficulty Adjustment}
+
+\paragraph{Protocol Specification.}
+Each main-chain block header may include a compact list of \emph{stale-block proofs}---valid $80$-byte proof-of-work headers whose parent lies on the main chain within a bounded lookback window of $L$ blocks (e.g., $L = 100$ or one retarget epoch $L = 2{,}016$) and that have not yet been referenced. Crucially:
+\begin{itemize}[leftmargin=*,nosep]
+  \item \textbf{Zero uncle reward:} Referenced stale headers receive \emph{zero} block subsidy and \emph{zero} fee payout (avoiding uncle-inflation distortions).
+  \item \textbf{Total-work DAA denominator:} Every valid main-chain block and every uniquely referenced stale header contributes its proof-of-work to the DAA work counter $W_{\mathrm{DAA}}$ over the retarget epoch.
+\end{itemize}
+Because honest miners publish stale proofs immediately, any orphaned honest chain of length $h$ is included in $W_{\mathrm{DAA}}$ whenever the adversary overrides ($W_{\mathrm{DAA}} = 2h + 1$, $R_{\mathrm{att}} = h + 1$) or wins an active match ($W_{\mathrm{DAA}} = 2h$, $R_{\mathrm{att}} = h$). In the long run, the DAA holds total work per unit time constant, so the attacker's expected reward per unit time is proportional to the ratio $\E[R_{\mathrm{att}}] / \E[W_{\mathrm{DAA}}]$.
+
+\begin{theorem}[Universal Optimality of Honest Mining under Upgrade~6A]\label{thm:6a-universal}
+Under Stale-Inclusive Total-Work DAA (Upgrade~6A), for \textbf{every} rational $\alpha \in (0, 1/2)$ and \textbf{every} $\gamma \in [0, 1]$, the linear potential
+\[
+  V_{\mathrm{6A}}(a, h) \;=\; (1 - \alpha) a - \alpha h
+\]
+satisfies all infinite-state Bellman inequalities at $\rho = \alpha$:
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \emph{Adopt:} $-\alpha h \le V_{\mathrm{6A}}(a, h)$, with strict negative slack $-(1-\alpha)a < 0$ for every $a \ge 1$.
+  \item \emph{Override ($a > h$):} $(h+1) - \alpha(2h+1) + V_{\mathrm{6A}}(a-h-1, 0) = V_{\mathrm{6A}}(a, h)$ identically.
+  \item \emph{Wait ($I/R$):} $\alpha V_{\mathrm{6A}}(a+1, h) + (1-\alpha) V_{\mathrm{6A}}(a, h+1) = V_{\mathrm{6A}}(a, h)$ identically.
+  \item \emph{Wait (Active / Match):} $\alpha V_{\mathrm{6A}}(a+1, h) + \gamma(1-\alpha)\big((1-2\alpha)h + V_{\mathrm{6A}}(a-h, 1)\big) + (1-\gamma)(1-\alpha) V_{\mathrm{6A}}(a, h+1) = V_{\mathrm{6A}}(a, h)$ identically.
+\end{enumerate}
+Hence $\rho^*_{\mathrm{6A}}(\alpha, \gamma) = \alpha$ for all $\alpha < 1/2$ and all $\gamma \in [0, 1]$, raising the honest-mining threshold to the information-theoretic limit $\alpha^*_{\mathrm{6A}} = 1/2$.
+\end{theorem}
+
+\begin{proof}
+All five identities and strict inequalities are integer-cleared polynomial identities verified universally in Lean~4 (\code{upgrade_6a_adopt}, \code{upgrade_6a_adopt_strict}, \code{upgrade_6a_override}, \code{upgrade_6a_wait_ir}, \code{upgrade_6a_match_branch}, and \code{upgrade_6a_wait_active}).
+\end{proof}
+
+\begin{remark}[Finite-Window Censorship Bound]\label{rem:6a-censor}
+In a practical implementation with finite stale-reference window $L$, an adversary could attempt to suppress an orphaned honest header from $W_{\mathrm{DAA}}$ by refusing to reference it across $L$ consecutive main-chain blocks. Because any single honest main-chain block within those $L$ blocks references the stale header (and miners have a non-negative incentive to prevent upward difficulty manipulation), successful suppression requires the adversary to mine all $L$ consecutive main-chain blocks, an event of probability at most $\alpha^L$. Even at $\alpha = 0.49$, this censorship probability is bounded by $0.49^{100} \approx 1.046 \times 10^{-31}$ for $L = 100$ and $0.49^{2016} \approx 2.725 \times 10^{-625}$ for $L = 2{,}016$.
+\end{remark}
+
+\subsection{Upgrade~6B: Delayed Smoothed Fee Reservoir with Direct Inclusion Tip}
+
+In standard Bitcoin without block subsidy ($\phi = \epsilon = 1$), if the current tip $B_{\mathrm{tip}}$ claimed a high fee $F$ and expected fresh mempool fees are $E > 0$, a rational miner with probability $w \in (0, 1)$ of winning a tie-fork earns $E$ by extending $B_{\mathrm{tip}}$ versus $w(F + E)$ by undercutting $B_{\mathrm{tip}}$. Whenever $F > \frac{1-w}{w} E$, undercutting strictly dominates honest mining~\cite{Carlsten2016} (verified in Lean~4 as \texttt{carlsten\_fee\_only\_instability}).
+
+\paragraph{Protocol Specification.}
+Maintain a consensus-enforced \emph{fee reservoir} balance $S_n \ge 0$ parameterized by $(\phi, \epsilon)$ with $0 < \phi < 1$ and $0 < \epsilon < 1$. When block $n+1$ collects transaction fees $F_{n+1} \ge 0$:
+\begin{align}
+  R_{n+1} &\;=\; \phi S_n + \epsilon F_{n+1} && \text{(miner payout)}, \label{eq:6b-payout} \\
+  S_{n+1} &\;=\; (1 - \phi) S_n + (1 - \epsilon) F_{n+1} && \text{(updated reservoir)}. \label{eq:6b-reservoir}
+\end{align}
+Because $R_{n+1} + S_{n+1} = S_n + F_{n+1}$, \emph{zero fees are burned}: $100\%$ of transaction fees are returned to miners over time.
+
+\begin{theorem}[Unconditional Anti-Undercutting, Anti-Bribery, and Variance Reduction]\label{thm:6b-universal}
+Suppose the reservoir parameters $(\phi, \epsilon)$ and maximum fork-win probability $w \in [0, 1)$ satisfy the explicit regime
+\begin{equation}\label{eq:6b-regime}
+  \epsilon \;>\; 0, \qquad \epsilon \;<\; \frac{\phi}{1 + \phi}, \qquad \phi \;\le\; 1 - w.
+\end{equation}
+Then for every prior reservoir state $S_0 \ge 0$, every tip fee spike $F \ge 0$, every mempool expectation $E > 0$, and every bribe fraction $x \in [0, 1]$ (where an undercutter claims $xF$ in an alternative block $B'$ and leaves $(1-x)F$ in the mempool to bribe subsequent petty-compliant miners):
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Strict Inclusion Incentive:} Since $\epsilon > 0$, including a transaction paying fee $f > 0$ strictly increases immediate block payout by $\epsilon f > 0$.
+  \item \textbf{Strict Petty-Compliant Anti-Bribery:} For any $F > 0$ and $x < 1$, extending the honest tip $B_{\mathrm{tip}}$ (whose reservoir absorbed $(1-\epsilon)F$) strictly beats extending the bribed fork $B'$ for the next miner by
+  \[
+    \Delta_{\mathrm{next}} \;=\; (1 - x)\, F\, \big(\phi(1 - \epsilon) - \epsilon\big) \;>\; 0.
+  \]
+  \item \textbf{Unconditional Anti-Undercutting:} Honest extension revenue $R_{\mathrm{hon}} = \phi\big((1-\phi)S_0 + (1-\epsilon)F\big) + \epsilon E$ strictly exceeds expected undercutting revenue $R_{\mathrm{und}} = w\big(\phi S_0 + \epsilon(xF + E)\big)$ for all $(S_0, F, x, E)$:
+  \begin{equation}\label{eq:6b-decomp}
+    R_{\mathrm{hon}} - R_{\mathrm{und}}
+    \;=\; \phi(1 - \phi - w) S_0 + \big(\phi(1 - \epsilon) - w \epsilon x\big) F + \epsilon(1 - w) E \;>\; 0.
+  \end{equation}
+  \item \textbf{Exact Stationary Variance Reduction:} For i.i.d.\ block fees $F_n$ with variance $\sigma_F^2$, the stationary block-reward variance satisfies
+  \begin{equation}\label{eq:6b-var}
+    \frac{\Var(R_\infty)}{\sigma_F^2} \;=\; \epsilon^2 + \frac{\phi(1 - \epsilon)^2}{2 - \phi}.
+  \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Items~(1) and~(2) follow directly from~\eqref{eq:6b-payout}--\eqref{eq:6b-reservoir}: after $B_{\mathrm{tip}}$, the next block earns $\phi((1-\phi)S_0 + (1-\epsilon)F) + \epsilon E$; after $B'$ (which included $xF$ and left $(1-x)F$), the next block earns $\phi((1-\phi)S_0 + (1-\epsilon)xF) + \epsilon((1-x)F + E)$, whose difference is $(1-x)F(\phi(1-\epsilon) - \epsilon) > 0$ since $\epsilon < \frac{\phi}{1+\phi} \iff \phi(1-\epsilon) > \epsilon$. For item~(3), expanding $R_{\mathrm{hon}} - R_{\mathrm{und}}$ yields~\eqref{eq:6b-decomp}: the $S_0$ coefficient is $\ge 0$ by $\phi \le 1 - w$; the $F$ coefficient satisfies $w \epsilon x \le \epsilon < \phi(1-\epsilon)$, hence is strictly positive; and the $E$ term satisfies $\epsilon(1-w)E > 0$. Items~(2) and~(3) are verified universally over cleared integers in Lean~4 (\texttt{upgrade\_6b\_anti\_bribery} and \texttt{upgrade\_6b\_unconditional\_anti\_undercutting}). For item~(4), solving the stationary recursion $\Var(S_\infty) = (1-\phi)^2\Var(S_\infty) + (1-\epsilon)^2 \sigma_F^2$ gives $\Var(S_\infty) = \frac{(1-\epsilon)^2}{\phi(2-\phi)}\sigma_F^2$; independence of $S_{n-1}$ and $F_n$ in~\eqref{eq:6b-payout} then yields $\Var(R_\infty) = \phi^2\Var(S_\infty) + \epsilon^2\sigma_F^2 = \big(\epsilon^2 + \frac{\phi(1-\epsilon)^2}{2-\phi}\big)\sigma_F^2$.
+\end{proof}
+
+Table~\ref{tab:sec6-6b} lists three certified parameterizations archived in \code{data/section6_hardened_upgrades.json}, showing $20\times$, $40\times$, and $200\times$ reward-variance reduction while protecting against undercutters with fork-win probability up to $w_{\max} = 0.90, 0.95$, and $0.99$, respectively.
+
+\begin{table}[htbp]
+\centering
+\caption{Certified Upgrade~6B parameterizations satisfying~\eqref{eq:6b-regime} (\code{data/section6_hardened_upgrades.json}).}
+\label{tab:sec6-6b}
+\small
+\setlength{\tabcolsep}{7pt}
+\begin{tabular}{@{}ccccc@{}}
+\toprule
+$(\phi, \epsilon)$ & $\phi/(1+\phi)$ & $w_{\max} = 1 - \phi$ & Exact $\Var(R_\infty)/\sigma_F^2$ & Variance Reduction \\
+\midrule
+$(1/10,\; 1/20)$   & $1/11 \approx 0.0909$  & $9/10 = 0.90$  & $1/20 = 0.05000$        & $20.0\times$ \\
+$(1/20,\; 1/50)$   & $1/21 \approx 0.0476$  & $19/20 = 0.95$ & $122/4875 \approx 0.02503$ & $40.0\times$ \\
+$(1/100,\; 1/200)$ & $1/101 \approx 0.0099$ & $99/100 = 0.99$ & $1/200 = 0.00500$      & $200.0\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Three-Stack Machine-Checked Verification Architecture}\label{sec:verification}
+
+Every mathematical theorem and numerical witness in this paper is independently verified by a public, zero-search, three-stack continuous integration suite (\code{.github/workflows/ci.yml}):
+\begin{enumerate}[leftmargin=*,nosep]
+  \item \textbf{Stack~1 --- Pure-Kernel Lean~4.36.0 (\code{lean/Nakamoto2/}):} Zero Mathlib, zero external dependencies, zero \code{sorry}, zero \code{admit}, zero \code{native_decide}, and zero custom axioms. Automated CI checks hygiene across every \code{.lean} source file and audits all $20$ headline theorems via \code{CheckAxioms.lean} (confirming axioms strictly within \{\code{propext}, \code{Classical.choice}, \code{Quot.sound}\}). Table~\ref{tab:lean-theorems} maps each paper theorem to its Lean~4 formalization.
+  \item \textbf{Stack~2 --- Standalone Read-Only Python~3 Verifier (\code{verifiers/verify_nakamoto_python.py}):} Verifies \code{data/SHA256SUMS}, recomputes all $8$ Satoshi rows and $48$ zero-delay $z^*$ values in exact \code{Fraction} + 80-digit \code{mpmath.iv}, certifies all $40$ $(\delta, q)$ regimes and all $240$ bounded-delay confirmation counts in $O(z)$ outward-rounded \code{mpmath.iv}, checks all $17$ Section~6 Bellman sandwiches, parses and cross-verifies both the $73$-state rational stationary witness and all $532$ core+seam inequalities of Theorem~\ref{thm:6c-exact} directly from \code{Section6Bellman.lean}, and verifies all $6$ 2-miner Nash games and Upgrades~6A/6B in $\approx 5$\,s.
+  \item \textbf{Stack~3 --- Independent Julia~1.11 FLINT-Arb Cross-Verifier (\code{verifiers/verify_nakamoto_arb.jl}):} Completely independent implementation in Julia~1.11 using exact \code{Rational{BigInt}} and 256-bit FLINT-Arb ball arithmetic (\code{Arblib.jl}), reproducing every check of Stack~2 with rigorous ball enclosures.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\caption{Audit map of the $20$ pure-kernel Lean~4.36.0 theorems in \code{lean/Nakamoto2/}.}
+\label{tab:lean-theorems}
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}ll>{\raggedright\arraybackslash}p{8.6cm}@{}}
+\toprule
+Paper Result & Lean~4 Module & Formal Theorem Name(s) \\
+\midrule
+Thm.~\ref{thm:delay-threshold} & \code{Section11Exact} & \code{bounded_delay_threshold_quadratic}, \code{q_max_rationalization} \\
+Thm.~\ref{thm:satoshi-audit} & \code{Section11Exact} & \code{satoshi_page8_all8_fail_nb_tie}, \code{satoshi_page8_rosenfeld_audit} \\
+Table~\ref{tab:sec11-zero} & \code{Section11Exact} & \code{zero_delay_exact_min_z_1e3} \\
+Thm.~\ref{thm:6a-universal} & \code{Section6Bellman} & \code{upgrade_6a_adopt}, \code{upgrade_6a_adopt_strict}, \code{upgrade_6a_override}, \code{upgrade_6a_wait_ir}, \code{upgrade_6a_match_branch}, \code{upgrade_6a_wait_active} \\
+Thm.~\ref{thm:6b-universal} & \code{Section6Bellman} & \code{upgrade_6b_anti_bribery}, \code{upgrade_6b_unconditional_anti_undercutting}, \code{carlsten_fee_only_instability} \\
+Thm.~\ref{thm:6c-exact} & \code{Section6Bellman} & \code{nakamoto_6c_core_and_seam_verified}, \code{nakamoto_6c_infinite_upper_plane}, \code{nakamoto_6c_infinite_lower_tail} \\
+Thm.~\ref{thm:gamma1-univ} & \code{Section6Bellman} & \code{nakamoto_gamma1_universal} \\
+Thm.~\ref{thm:6d-refute} & \code{Section6Bellman} & \code{ssz_beats_one_third_at_gamma_zero} \\
+Master Bundle & \code{Main} & \code{nakamoto_2_0_master_certificate} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Conclusion}\label{sec:conclusion}
+
+We have presented a self-contained, machine-checked mathematical hardening of Nakamoto's 2008 whitepaper. For Section~11, exact rational arithmetic confirms that Satoshi's Poisson approximation fails $P < 10^{-3}$ on all $8/8$ rows under \code{NB_tie} and $5/8$ rows under \code{Rosenfeld}, while our continuous-time zero-overshoot optional stopping theorem yields tight non-asymptotic confirmation tables under arbitrary bounded delay $\Delta \ge 0$ that collapse cleanly to exact zero-delay formulas at $\Delta = 0$. For Section~6, infinite-state rational Bellman duals and explicit rational Markov witnesses provide machine-checked proofs of both honest optimality (e.g., $\rho^*(1/4, 1/2) = 1/4$) and selfish-mining refutation ($\rho^*(1/3, 0) > 1/3$). Finally, Upgrades~6A and~6B demonstrate that two minimal accounting changes (counting stale proof-of-work headers in the difficulty denominator and smoothing transaction fees through a zero-burn reservoir with a direct inclusion tip) restore honest-mining optimality to $\alpha^* = 1/2$ for all $\gamma \in [0,1]$ and eliminate fee-only undercutting unconditionally.
+
+\section*{Acknowledgments}
+The author thanks \textbf{Google Gemini Neon} for research assistance, formalization support, and verification engineering.
+
+\begin{thebibliography}{9}
+
+\bibitem{Nakamoto2008}
+S.~Nakamoto,
+\emph{Bitcoin: A Peer-to-Peer Electronic Cash System},
+Whitepaper, October 2008. \url{https://bitcoin.org/bitcoin.pdf}.
+
+\bibitem{Rosenfeld2014}
+M.~Rosenfeld,
+\emph{Analysis of Hashrate-Based Double Spending},
+arXiv:1402.2009 [cs.CR], 2014.
+
+\bibitem{Grunspan2017}
+C.~Grunspan and R.~P\'{e}rez-Marco,
+\emph{Double Spend Races},
+International Journal of Theoretical and Applied Finance \textbf{21}(08), 1850053, 2018 (arXiv:1702.02867, 2017).
+
+\bibitem{EyalSirer2014}
+I.~Eyal and E.~G.~Sirer,
+\emph{Majority Is Not Enough: Bitcoin Mining Is Vulnerable},
+in \emph{Financial Cryptography and Data Security (FC 2014)}, LNCS~8437, pp.~436--454, Springer, 2014.
+
+\bibitem{SSZ2016}
+A.~Sapirshtein, Y.~Sompolinsky, and A.~Zohar,
+\emph{Optimal Selfish Mining Strategies in Bitcoin},
+in \emph{Financial Cryptography and Data Security (FC 2016)}, LNCS~9603, pp.~515--532, Springer, 2016 (arXiv:1507.06183).
+
+\bibitem{Carlsten2016}
+M.~Carlsten, H.~Kalodner, S.~M.~Weinberg, and A.~Narayanan,
+\emph{On the Instability of Bitcoin Without the Block Reward},
+in \emph{Proceedings of the 2016 ACM SIGSAC Conference on Computer and Communications Security (CCS '16)}, pp.~154--167, ACM, 2016.
+
+\bibitem{PSS2017}
+R.~Pass, L.~Seeman, and A.~Shelat,
+\emph{Analysis of the Blockchain Protocol in Asynchronous Networks},
+in \emph{Advances in Cryptology -- EUROCRYPT 2017}, LNCS~10211, pp.~643--673, Springer, 2017.
+
+\bibitem{Ren2019}
+L.~Ren,
+\emph{Analysis of Nakamoto Consensus},
+IACR Cryptology ePrint Archive, Report 2019/943, 2019.
+
+\end{thebibliography}
+
+\end{document}
