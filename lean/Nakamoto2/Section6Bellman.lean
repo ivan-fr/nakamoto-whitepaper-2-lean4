@@ -8,8 +8,7 @@
      For ALL rational alpha in (0, 1/2), ALL gamma in [0, 1], and ALL (a, h) in N x N,
      the linear Bellman potential V(a, h) = (1 - alpha)*a - alpha*h satisfies EVERY Bellman inequality
      of the Stale-Inclusive Total-Work DAA MDP at rho = alpha (with exact equality on override/wait/match,
-     and strict negative slack -(1 - alpha)*a < 0 on adopt for a >= 1), raising the honest-mining
-     incentive threshold from (1 - gamma)/(3 - 2*gamma) to alpha* = 1/2.
+     and strict negative slack -(1 - alpha)*a < 0 on adopt for a >= 1), assuming ideal credit.
   2. Theorem 6B (Universal Symbolic Proof -- Upgrade 6B: Delayed Smoothed Fee Reservoir):
      For ALL phi, eps, w, s0, F, x, E with eps > 0, phi*(1 - eps) > eps, phi <= 1 - w, w < 1,
      s0 >= 0, F >= 0, 0 <= x <= 1, E > 0:
@@ -17,11 +16,11 @@
      (b) Unconditional anti-undercutting: R_hon > R_undercut for ALL reservoir states S_0 >= 0 and ALL fee spikes F >= 0.
      (c) Exact Carlsten et al. (2016) failure at standard Bitcoin phi = 1.
   3. Theorem 6C (Exact Infinite-State Bellman Dual Proof in Standard Nakamoto Consensus at alpha=1/4, gamma=1/2):
-     Certifies rho*(1/4, 1/2) <= 1/4 across ALL infinitely many states (a, h, f) in N^2 x {I, R, A}
+     Together with Global.lean, certifies rho*(1/4, 1/2) <= 1/4 across ALL infinitely many states (a, h, f) in N^2 x {I, R, A}
      via explicit finite core + exact analytic infinite upper plane + exact analytic infinite lower tail.
-  4. Theorem 6D (Exact Rational Stationary-Distribution Refutation of Eyal-Sirer 1/3 at gamma=0):
+  4. Theorem 6D (Exact Rational Stationary Revenue Above 1/3 at gamma=0):
      Certifies an explicit 73-state stubborn-mining policy pi and exact rational stationary distribution mu
-     at (alpha, gamma) = (1/3, 0) satisfying mu >= 0, sum(mu) = 1, mu*P = mu, and rho(pi) > 1/3.
+     at (alpha, gamma) = (1/3, 0) satisfying mu >= 0, sum(mu) > 0, mu*P = mu, and rho(pi) > 1/3.
   5. Theorem 6E (Exact Closed-Form Optimal Selfish Mining Upper Bound at gamma = 1):
      Certifies rho*(alpha, 1) <= alpha / (1 - alpha) universally for all rational alpha in (0, 1/2).
 -/
@@ -71,7 +70,7 @@ theorem Q.eqv_of_eqBool {x y : Q} (h : Q.eqBool x y = true) : Q.eqv x y := by
 
 /-! ============================================================================
     THEOREM 6A: UNIVERSAL SYMBOLIC BELLMAN PROOF FOR UPGRADE 6A
-    (Stale-Inclusive Total-Work Difficulty Adjustment => alpha*_6A = 1/2)
+    (Ideal stale-inclusive total-work accounting)
     Cleared-denominator integer representation:
       alpha = an / ad  (0 < an, 2*an < ad),  gamma = gn / gd  (0 <= gn <= gd).
       V_6A(a, h) = ((ad - an)*a - an*h) / ad.
@@ -542,7 +541,7 @@ theorem nakamoto_6c_infinite_lower_tail (a h : Nat) (_hle : a ≤ h) :
     exact ⟨by omega, by omega⟩
 
 /-! ============================================================================
-THEOREM 6D: EXACT RATIONAL REFUTATION OF EYAL-SIRER 1/3 AT gamma = 0
+THEOREM 6D: EXACT RATIONAL REVENUE ABOVE 1/3 AT gamma = 0
 Explicit 73-state stubborn-mining Markov chain at (alpha=1/3, gamma=0):
 Proves mu >= 0, sum(mu) = D > 0, mu * P = mu, and 3 * E[R_att] > E[R_tot] (rho > 1/3).
 ============================================================================ -/
@@ -740,6 +739,30 @@ theorem nakamoto_gamma1_universal (an ad a h : Int)
     rw [hbr]
     exact upgrade_6a_wait_ir an ad a h
 
+-- At gamma zero the policy needs no match action. Node IDs also
+-- encode policy memory. Each action is followed by one mining event.
+def labels6D : Array (Nat × Nat) := #[
+  (1, 0), (0, 1), (2, 0), (1, 1), (3, 0), (2, 1), (2, 1), (1, 2),
+  (4, 0), (3, 1), (0, 1), (2, 2), (1, 3), (5, 0), (4, 1), (4, 1),
+  (3, 2), (3, 2), (2, 3), (6, 0), (5, 1), (5, 1), (4, 2), (3, 3),
+  (2, 4), (7, 0), (6, 1), (6, 1), (5, 2), (5, 2), (4, 3), (4, 3),
+  (3, 4), (8, 0), (7, 1), (7, 1), (6, 2), (6, 2), (5, 3), (4, 4),
+  (3, 5), (8, 1), (7, 2), (7, 2), (6, 3), (6, 3), (5, 4), (5, 4),
+  (4, 5), (8, 2), (7, 3), (7, 3), (6, 4), (5, 5), (4, 6), (8, 3),
+  (7, 4), (7, 4), (6, 5), (6, 5), (5, 6), (8, 4), (7, 5), (6, 6),
+  (5, 7), (8, 5), (7, 6), (7, 6), (6, 7), (7, 7), (6, 8), (8, 7),
+  (7, 8)]
+
+def legal6D (i : Nat) : Bool :=
+  let (a,h) := labels6D[i]!
+  let (l,r,x,y) := trans6D[i]!
+  let next := fun (u v : Nat) =>
+    labels6D[l]! == (u+1,v) && labels6D[r]! == (u,v+1)
+  l < nStates6D && r < nStates6D &&
+    ((x == 0 && y == 0 && next a h) ||
+     (x == 0 && y == (h : Int) && next 0 0) ||
+     (a > h && x == (h : Int)+1 && y == x && next (a-h-1) 0))
+
 def verifyStationaryAndStrictBeat6D : Bool :=
   let n := nStates6D
   let initSums := Array.replicate n (0 : Int)
@@ -759,16 +782,20 @@ def verifyStationaryAndStrictBeat6D : Bool :=
     | 0 => true
     | r + 1 =>
       if 3 * muInt6D[i]! == inSums[i]! then checkBal (i + 1) r else false
-  nonneg && (totalWeight > 0) && checkBal 0 n && (eTot > 0) && (3 * eAtt > eTot)
+  labels6D.size == n && trans6D.size == n && muInt6D.size == n &&
+    labels6D[0]! == (1,0) && labels6D[1]! == (0,1) &&
+    (List.range n).all legal6D &&
+    eAtt * 100068742903403259 == eTot * 33412881968742139 &&
+    nonneg && (totalWeight > 0) && checkBal 0 n && (eTot > 0) && (3 * eAtt > eTot)
 
 theorem ssz_beats_one_third_at_gamma_zero :
     verifyStationaryAndStrictBeat6D = true := by
   decide
 
 /-! ============================================================================
-    THEOREM 6A-CENSORED: UNIVERSAL FINITE-WINDOW CENSORSHIP & MANIPULATION RESISTANCE
+    THEOREM 6A-CENSORED: CONDITIONAL EXPECTED WORK CREDIT
     For ALL alpha = an/ad in (0, 1/2), gamma = gn/gd in [0, 1], and censorship rate
-    p_c = pn/pd in [0, 1) (with p_c <= alpha^L for stale-reference window L):
+    p_c = pn/pd in [0, 1) (external loss parameter):
       rho = N_rho / D_rho = (an * pd) / (ad * pd - pn * (ad - an))
           = alpha / (1 - p_c * (1 - alpha)),
       V_{6A,pc}(a, h) = ((pd - pn) * ((ad - an)*a - an*h)) / D_rho.

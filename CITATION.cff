@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this Lean 4 formalization, verifier suite, witness archive, or preprint, please cite it as below."
-title: "Hardening Nakamoto Consensus: Exact Machine-Checked Security Bounds and Incentive-Compatible Protocol Upgrades (Nakamoto 2.0)"
+title: "Confirmation Probabilities and Mining Incentives in Nakamoto Consensus"
 version: "1.0.0"
 date-released: "2026-12-11"
 license: "MIT"

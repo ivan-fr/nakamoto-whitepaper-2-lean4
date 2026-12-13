@@ -1,89 +1,52 @@
-# Hardening Nakamoto Consensus (Nakamoto 2.0): Lean 4.36.0 Formalization & Three-Stack Verification Suite
+# Confirmation Probabilities and Mining Incentives in Nakamoto Consensus
 
-**Author:** Ivan Bešević (Independent Researcher, ORCID: [0009-0004-4124-1465](https://orcid.org/0009-0004-4124-1465))
-**Preprint:** [`paper/main.pdf`](paper/main.pdf) ([`paper/main.tex`](paper/main.tex))
-**License:** MIT
+[![Verification](https://github.com/ivan-fr/nakamoto-whitepaper-2-lean4/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ivan-fr/nakamoto-whitepaper-2-lean4/actions/workflows/ci.yml)
 
-A complete, self-contained, machine-checked hardening of **Sections 6 and 11** of Satoshi Nakamoto's 2008 Bitcoin whitepaper, verified across **three independent zero-search stacks**:
+Ivan Bešević · [ORCID](https://orcid.org/0009-0004-4124-1465) · [Paper](paper/main.pdf) · [LaTeX](paper/main.tex) · [MIT](LICENSE)
 
-1. **Stack 1 — Pure-Kernel Lean 4.36.0** (`lean/Nakamoto2/`): Zero Mathlib, zero external dependencies, zero `sorry`, zero `admit`, zero `native_decide`, and **28 axiom-audited theorems** strictly within `{propext, Classical.choice, Quot.sound}`.
-2. **Stack 2 — Python 3 Exact `Fraction` + 80-Digit Outward-Rounded `mpmath.iv`** (`verifiers/verify_nakamoto_python.py`).
-3. **Stack 3 — Julia 1.11 Exact `Rational{BigInt}` + 256-Bit FLINT-Arb `Arblib.jl`** (`verifiers/verify_nakamoto_arb.jl`).
+This repository studies the confirmation calculations in Section 11 and the mining incentives in Section 6 of the Bitcoin whitepaper. The paper separates mathematical arguments from Lean proofs and numerical checks.
 
----
+## Results and scope
 
-## Headline Results
+| Question | Result | Verification |
+|---|---|---|
+| Zero delay | At the published confirmation counts, 8 of 8 rows exceed 0.001 if catching up suffices. With strict overtaking and no pre-mine, 5 of 8 exceed it. | Lean checks the rational comparisons and all 48 threshold pairs at z and z−1. Python and Julia also evaluate the Poisson approximation. |
+| Bounded delay | 240 sufficient confirmation counts across 40 regimes of a jumper renewal model | The paper derives an upper bound. Python intervals and Julia balls check the bound at each count and its predecessor. These are thresholds for the bound. |
+| Mining at (α, γ) = (1/4, 1/2) | The optimal settled revenue ratio is 1/4. | Lean proves all state inequalities, the finite policy bound and honest attainment. The paper takes the long-run limit. |
+| Mining at (1/3, 0) | A 73-node strategy earns 33412881968742139 / 100068742903403259, approximately 0.333899. | Lean checks actions, transitions, stationarity and exact revenue. Both external verifiers also check strong connectivity. The policy class extends SM1. |
+| 17 revenue intervals | The gaps vanish at (1/4, 1/2) and (8/25, 0). | Exact policy and dual witnesses are checked in both languages. The general extension to the infinite tail is proved in the paper. |
+| Six two-pool games | At (1/4, 1/4, 1/2) both joint honesty and joint withholding are pure equilibria. | Both verifiers reconstruct the joint 39-state chain. Joint play caps each lead at five blocks. Unilateral SM1 uses the uncapped formula. |
 
-### 1. Exact Zero-Delay Audit of Section 11 (Satoshi's Page-8 Table)
-- Under **Convention A (`NB_tie`, Grunspan–Pérez-Marco Eq. 1)** matching Satoshi's $(q/p)^{z-k}$ catch-up exponent, Satoshi's Poisson approximation strictly underestimates double-spending risk on **all 8/8 rows** ($q = 0.10, \dots, 0.45$), and **all 8/8 rows violate $P < 0.001$**.
-- Under **Convention B (`Rosenfeld 2014`, strict overtaking $a \ge h+1$, 0-block pre-mine)**, rows $q \in \{0.10, 0.15, 0.20\}$ pass $P < 0.001$, while **5/8 rows ($q \ge 0.25$) still violate $P < 0.001$**.
-- Exact minimal confirmations $z^*$ are certified for $\varepsilon \in \{10^{-3}, 10^{-6}, 10^{-9}\}$ across all 8 rows in both conventions (`data/section11_zero_delay_audit.json`).
+### Accounting assumptions
 
-### 2. Non-Asymptotic Bounded-Delay Security ($\Delta > 0$)
-- Under the jumper-renewal model $X_i = \Delta + E_i$ with dimensionless delay $\delta = \lambda\Delta \ge 0$, negative adversarial drift holds if and only if
-  $$\delta q^2 - (2 + \delta) q + 1 > 0 \iff q < q_{\max}(\delta) = \frac{2}{2 + \delta + \sqrt{4 + \delta^2}}.$$
-- We prove a non-asymptotic continuous-time zero-overshoot optional-stopping bound with prefactor $C^*(q, \delta) = \frac{1 - q e^{\theta^*}}{1 - q}$ that collapses identically to exact zero-delay probabilities at $\delta = 0$.
-- All **40 $(\delta, q)$ regimes** ($\delta \in \{0, 1/60, 0.05, 0.10, 0.20\}$) and all **240 confirmation counts** ($\varepsilon \in \{10^{-3}, 10^{-6}, 10^{-9}\}$, tie & strict) are rigorously certified in 80-digit `mpmath.iv` and 256-bit FLINT-Arb (`data/section11_bounded_delay_table.json`).
+**6A.** If the expected fraction of orphaned honest work credited conditional on each history and outcome is at least 1−p_c, the model gives an upper bound of α / (1−p_c(1−α)). Ideal credit gives α. The window length alone cannot establish the credit assumption. Epoch boundaries, noncanonical parents, limited capacity and optional inclusion can all prevent credit. The examples in the archive take p_c as an input.
 
-### 3. Section 6 Infinite-State Rational Bellman Proofs & 2-Miner Equilibria
-- **Exact Infinite-State Bellman Dual at $(\alpha, \gamma) = (1/4, 1/2)$:** Pure-kernel Lean 4 proof of $\rho^*(1/4, 1/2) = 1/4$ over all infinitely many states $(a, h, f) \in \mathbb{N}^2 \times \{I, R, A\}$ via an explicit finite core ($M=6$), shifted upper affine plane $U(a,h) = \frac{9a-3h-3}{8}$, and superharmonic lower tail $V_{\mathrm{tail}}(a,h) = -\frac{h}{4} + (h+1)3^{-(h-a+1)}$.
-- **Universal $\gamma = 1$ Upper Bound:** One-line closed-form Lean 4 proof of $\rho^*(\alpha, 1) \le \frac{\alpha}{1-\alpha}$ for all $\alpha \in (0, 1/2)$.
-- **Formal Rational Refutation of Eyal–Sirer's $1/3$ Bound at $\gamma = 0$:** Explicit 73-state stationary stubborn-mining Markov chain verified in Lean 4 achieving
-  $$\rho(\pi_{73}) = \frac{33{,}412{,}881{,}968{,}742{,}139}{100{,}068{,}742{,}903{,}403{,}259} \approx 0.333899287623 > \frac{1}{3}.$$
-- **17 Certified Sandwiches & 6 Two-Miner Nash Games:** Archived in `data/section6_bellman_sandwiches.json` (including exact `gap = 0` at $(1/4, 1/2)$ and $(8/25, 0)$) and `data/section6_two_miner_nash.json`.
+**6B.** The comparison of extension and undercutting assumes a fork-win probability at most w, positive expected mempool fees, 0 < ε < φ/(1+φ) and φ ≤ 1−w. The stationary variance calculation also assumes independent, identically distributed fees with positive finite variance. Protocol deployment and network behaviour lie outside these models.
 
-### 4. Nakamoto 2.0 Protocol Upgrades (6A & 6B)
-- **Upgrade 6A (Stale-Inclusive Total-Work DAA):** Counting uniquely referenced, same-epoch 80-byte stale headers in the DAA work denominator (with zero uncle reward and per-block header cap) yields the universal linear Bellman potential $V(a,h) = (1-\alpha)a - \alpha h$ and finite-horizon supermartingale telescoping proof (`bellman_telescoping_verification`), raising the ideal threshold to $\alpha^*_{\mathrm{6A}} = 1/2$ for **all** $\gamma \in [0, 1]$ while proving exact finite-window censorship & manipulation resistance $\rho^*_{\mathrm{6A}}(\alpha, \gamma; p_c) \le \frac{\alpha}{1 - p_c(1-\alpha)}$ (revenue distortion $< 2.7 \times 10^{-32}$ at $\alpha = 0.49, L = 100$ and $< 7.0 \times 10^{-626}$ at $L = 2{,}016$, with both silent private-block discard and fake-stale manufacturing strictly unprofitable).
-- **Upgrade 6B (Delayed Smoothed Fee Reservoir with Direct Inclusion Tip $(\phi, \epsilon)$):** Whenever $\epsilon > 0$, $\epsilon < \frac{\phi}{1+\phi}$, and $\phi \le 1 - w$, proves strict inclusion incentive, strict petty-compliant anti-bribery, unconditional anti-undercutting for all $(S_0, F, x, E)$, zero fee burning, and exact stationary reward-variance ratio $\epsilon^2 + \frac{\phi(1-\epsilon)^2}{2-\phi}$ ($20\times$–$200\times$ reduction across certified configs in `data/section6_hardened_upgrades.json`).
+## Reproduce the checks
 
----
+Run from the repository root with elan, Python 3.12, Julia 1.13.4 and Tectonic. The Lean project has no external library dependencies. The [axiom audit](lean/CheckAxioms.lean) covers 33 declarations and the [workflow](.github/workflows/ci.yml) checks their names and axiom lists.
 
-## Repository Structure
-
-```text
-├── .github/workflows/ci.yml              # 4-job CI: Lean 4.36 + Python + Julia Arb + Tectonic PDF
-├── data/
-│   ├── SHA256SUMS                        # Cryptographic manifest of all 5 witness JSON files
-│   ├── section11_zero_delay_audit.json
-│   ├── section11_bounded_delay_table.json
-│   ├── section6_bellman_sandwiches.json
-│   ├── section6_two_miner_nash.json
-│   └── section6_hardened_upgrades.json
-├── lean/
-│   ├── lean-toolchain                    # leanprover/lean4:v4.36.0
-│   ├── lakefile.toml                     # Zero external dependencies
-│   ├── Nakamoto2.lean
-│   ├── CheckAxioms.lean                  # Strict axiom audit across all 28 theorems
-│   └── Nakamoto2/
-│       ├── Section11Exact.lean           # Exact Section 11 audit & bounded-delay algebra
-│       ├── Section6Bellman.lean          # Upgrades 6A/6B, 6C dual, 6D 73-state witness, 6E gamma=1
-│       └── Main.lean                     # Master certificate bundle
-├── verifiers/
-│   ├── verify_nakamoto_python.py         # Stack 2: Exact Fraction + 80-digit mpmath.iv
-│   └── verify_nakamoto_arb.jl            # Stack 3: Exact Rational{BigInt} + 256-bit FLINT-Arb
-├── paper/
-│   ├── main.tex                          # Pure 7-bit ASCII LaTeX preprint
-│   └── main.pdf                          # Compiled 16-page preprint (0 Tectonic warnings)
-├── CITATION.cff
-└── LICENSE
-```
-
-## Quick Verification Commands
-
-```bash
-# Stack 1: Pure-kernel Lean 4.36.0 + axiom audit
-cd lean && lake build && lake env lean CheckAxioms.lean
-
-# Stack 2: Standalone Python verifier (exact Fraction + 80-digit mpmath.iv + SHA-256)
+```sh
+(cd lean && lake build && lake env lean CheckAxioms.lean)
+python3 -m pip install -r verifiers/requirements.txt
 python3 verifiers/verify_nakamoto_python.py
-
-# Stack 3: Independent Julia 1.11 verifier (exact Rational{BigInt} + 256-bit FLINT-Arb)
-julia verifiers/verify_nakamoto_arb.jl data
-
-# Preprint PDF compilation
-cd paper && tectonic -X compile main.tex
+julia --project=verifiers -e 'using Pkg; Pkg.instantiate()'
+julia --project=verifiers verifiers/verify_nakamoto_arb.jl data
+python3 verifiers/test_mutations.py
+tectonic -X compile paper/main.tex
 ```
+
+The mutation tests copy the data to a temporary directory, change one certificate at a time and recompute SHA-256. Each verifier must reject contradictory revenue bounds, impossible joint payoffs, a broken core potential and an illegal action. The checks require Python assertions enabled.
+
+## Reading the witnesses
+
+- [Global.lean](lean/Nakamoto2/Global.lean) uses units of 1/24 of a block. Policy leaves settle the public branch. Each decision can depend on the full history and can mix subtrees with rational probabilities. [Main.lean](lean/Nakamoto2/Main.lean) combines the principal checks.
+- [Revenue intervals](data/section6_bellman_sandwiches.json) store exact rational strings. Each policy row contains private length, public length, fork tag (0, 1, 2 for irrelevant, relevant, active), action (A, O, W, M for adopt, override, wait, match), and invariant weight. A step includes the next mining event. Only positive-probability edges count toward reachability. The weight at (1,0,0) is one.
+- The core index is `3*((M+1)*a+h)+f` with zero-based indexing. The offset and upper endpoint determine the exterior potential in the paper. For γ = 1 the linear potential replaces the table. The Lean proof uses a separate radius-six core.
+- [Two-pool games](data/section6_two_miner_nash.json) list weights in lexicographic order on pairs of leads 0 through 5, followed by ties involving pool one, pool two and both pools. The initial weight is one. The verifiers recompute payoffs before testing deviations.
+- The [Python](verifiers/witness.py) and [Julia](verifiers/witness.jl) implementations share the same data. The [manifest](data/SHA256SUMS) checks file integrity. Mathematical validity is checked separately.
 
 ## Acknowledgments
 
-Research assistance, formalization support, and verification engineering by **Google Gemini Neon**.
+Research assistance, formalization support and verification engineering by Google Gemini Neon.

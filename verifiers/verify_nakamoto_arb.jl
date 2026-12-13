@@ -1,7 +1,7 @@
 #!/usr/bin/env julia
 #=
 Independent FLINT-Arb Ball-Arithmetic & Exact Rational{BigInt} Cross-Verifier
-(Julia 1.11 + Arblib.jl) for Hardening Nakamoto Consensus (Nakamoto 2.0).
+(Julia 1.13 + Arblib.jl) for Confirmation Probabilities and Mining Incentives in Nakamoto Consensus.
 
 Author: Ivan Besevic (Independent Researcher, ORCID: 0009-0004-4124-1465)
 License: MIT
@@ -22,6 +22,7 @@ Performs zero search and zero optimization. Independently verifies:
 using Arblib
 using JSON
 using SHA
+include("witness.jl")
 
 const PREC = 256
 const ARB_ZERO = Arb(0; prec=PREC)
@@ -87,6 +88,7 @@ end
 function verify_sha256sums(data_dir::String)
     sums_path = joinpath(data_dir, "SHA256SUMS")
     isfile(sums_path) || error("Missing $sums_path")
+    remaining = Set(["section11_bounded_delay_table.json", "section11_zero_delay_audit.json", "section6_bellman_sandwiches.json", "section6_hardened_upgrades.json", "section6_two_miner_nash.json"])
     cnt = 0
     for line in eachline(sums_path)
         s = strip(line)
@@ -94,6 +96,8 @@ function verify_sha256sums(data_dir::String)
         parts = split(s)
         expected = parts[1]
         fname = parts[2]
+        @assert length(parts)==2 && fname in remaining
+        delete!(remaining,fname)
         actual = open(joinpath(data_dir, fname), "r") do io
             bytes2hex(sha256(io))
         end
@@ -146,6 +150,10 @@ function verify_section11_zero_delay(data_dir::String)
     doc = JSON.parsefile(joinpath(data_dir, "section11_zero_delay_audit.json"))
     rows = doc["rows"]
     length(rows) == 8 || error("Expected 8 zero-delay rows")
+    @assert [parse_rat(r["q"]) for r in rows]==[i//20 for i in 2:9]
+    @assert [r["z_satoshi"] for r in rows]==[5,8,11,15,24,41,89,340]
+    @assert all(length(r[key])==3 && all(z->z isa Integer && z>0,r[key])
+                for r in rows for key in ("z_star_nb_tie","z_star_rosenfeld"))
     eps_rats = [BigInt(1) // BigInt(10)^3, BigInt(1) // BigInt(10)^6, BigInt(1) // BigInt(10)^9]
     n_fail_tie = 0
     n_fail_ros = 0
@@ -306,6 +314,10 @@ function verify_section11_bounded_delay(data_dir::String)
     doc = JSON.parsefile(joinpath(data_dir, "section11_bounded_delay_table.json"))
     rows = doc["rows"]
     length(rows) == 40 || error("Expected 40 bounded-delay rows")
+    grid=Set((i//20,d) for i in 2:9 for d in (0,1//60,1//20,1//10,1//5))
+    @assert Set((parse_rat(r["q"]),parse_rat(r["delta"])) for r in rows)==grid
+    @assert all(length(r[key])==3 && all(z->z isa Integer && z>0,r[key])
+                for r in rows for key in ("z_tie","z_strict"))
     eps_arbs = [arb_rat(BigInt(1) // BigInt(10)^3),
                 arb_rat(BigInt(1) // BigInt(10)^6),
                 arb_rat(BigInt(1) // BigInt(10)^9)]
@@ -360,27 +372,10 @@ function verify_section6_all(data_dir::String, lean_file::String)
     sand = JSON.parsefile(joinpath(data_dir, "section6_bellman_sandwiches.json"))
     rows = sand["sandwiches"]
     length(rows) == 17 || error("Expected 17 Bellman sandwiches")
-    exact_honest = 0
-    for r in rows
-        a = parse_rat(r["alpha"])
-        g = parse_rat(r["gamma"])
-        lo = arb_str(r["rho_lo_dec"])
-        hi = arb_str(r["rho_hi_dec"])
-        a_a = arb_rat(a)
-        ub_g1 = arb_rat(a / ((BigInt(1) // BigInt(1)) - a))
-        Float64(arb_lo(lo)) <= Float64(arb_hi(hi)) + 1e-18 || error("lo > hi")
-        Float64(arb_hi(lo)) >= Float64(arb_lo(a_a)) - 1e-14 || error("lo < alpha")
-        Float64(arb_lo(hi)) <= Float64(arb_hi(ub_g1)) + 1e-14 || error("hi > alpha/(1-alpha)")
-        if g == (BigInt(1) // BigInt(1))
-            Float64(arb_abs_hi(hi - ub_g1)) < 1e-14 || error("gamma=1 upper bound mismatch")
-        end
-        if Bool(r["honest_is_optimal"])
-            Float64(r["gap"]) == 0.0 || error("Expected gap=0")
-            exact_honest += 1
-        end
-    end
-    exact_honest == 2 || error("Expected 2 exact gap=0 honest-optimal regimes")
-    println("[SEC6-BELLMAN] Verified 17/17 Bellman sandwiches ($exact_honest exact gap=0 honest-optimal): PASS")
+    @assert [r["alpha"]*" "*r["gamma"] for r in rows] == ["1/4 1/2", "1/6 3/4", "3/10 1/4", "8/25 0", "1/3 0", "1/4 1", "3/10 1/2", "3/10 1", "7/20 0", "7/20 1/2", "7/20 1", "2/5 0", "2/5 1/2", "2/5 1", "9/20 0", "9/20 1/2", "9/20 1"]
+    foreach(check_bounds,rows)
+    @assert count(r->r["honest_is_optimal"],rows)==2
+    println("[SEC6-BELLMAN] 17 policies, invariant measures and dual bounds: PASS")
 
     # 2. 73-state witness parsed directly from Lean file
     lean_txt = read(lean_file, String)
@@ -410,6 +405,22 @@ function verify_section6_all(data_dir::String, lean_file::String)
     end
     rho_73 = e_att // e_tot
     rho_73 > (BigInt(1) // BigInt(3)) || error("Expected rho_73 > 1/3")
+    labels=Dict(0=>(1,0),1=>(0,1))
+    edges=[Tuple[] for _ in mu]
+    for (i,(l,r,x,y)) in enumerate(tr)
+        a,h=labels[i-1]
+        if x>0
+            @assert x==y==h+1 && a>h
+            a,h=a-h-1,0
+        elseif y>0
+            @assert h==y
+            a=h=0
+        end
+        @assert get!(labels,l,(a+1,h))==(a+1,h)
+        @assert get!(labels,r,(a,h+1))==(a,h+1)
+        push!(edges[i],(l+1,1//3,x,0,y),(r+1,2//3,x,0,y))
+    end
+    @assert check_flow(mu .// mu[1],edges)[1]==rho_73==33412881968742139//100068742903403259
     println("[SEC6-73STATE] Verified 73-state exact Rational{BigInt} stationarity & rho = $(Float64(rho_73)) > 1/3: PASS")
 
     # 2b. Verify Theorem 6C core + seam Bellman inequalities at (1/4, 1/2) in exact Rational{BigInt}
@@ -474,10 +485,12 @@ function verify_section6_all(data_dir::String, lean_file::String)
     g2 = JSON.parsefile(joinpath(data_dir, "section6_two_miner_nash.json"))
     length(g2["games"]) == 6 || error("Expected 6 two-miner games")
     one_r = BigInt(1) // BigInt(1)
+    @assert [t["alpha1"]*" "*t["alpha2"]*" "*t["gamma"] for t in g2["games"]] == ["1/5 1/5 0", "1/4 1/4 1/2", "3/10 3/10 1/2", "7/20 7/20 0", "7/20 7/20 1/2", "2/5 1/4 1/2"]
     for gm in g2["games"]
         a1 = parse_rat(gm["alpha1"])
         a2 = parse_rat(gm["alpha2"])
         g = parse_rat(gm["gamma"])
+        check_game(gm,a1,a2,g)
         r1 = r_sm1_exact(a1, g)
         r2 = r_sm1_exact(a2, g)
         u2_sh = (a2 / (one_r - a1)) * (one_r - r1)
@@ -501,18 +514,13 @@ function verify_section6_all(data_dir::String, lean_file::String)
 
     # 4. Upgrades 6A & 6B
     upg = JSON.parsefile(joinpath(data_dir, "section6_hardened_upgrades.json"))
-    upg["upgrade_6a"]["threshold"] == "1/2" || error("Upgrade 6A threshold mismatch")
-    a049 = arb_rat(BigInt(49) // BigInt(100))
-    b100 = a049 ^ 100
-    b2016 = a049 ^ 2016
-    assert_rel_match(b100, upg["upgrade_6a"]["censor_bound_alpha049_L100"], 1e-8, "6A L=100")
-    assert_rel_match(b2016, upg["upgrade_6a"]["censor_bound_alpha049_L2016"], 1e-8, "6A L=2016")
-    # Verify exact cancellation-free censorship-perturbed Upgrade 6A revenue gap:
-    #   alpha / (1 - p_c*(1 - alpha)) - alpha = alpha*(1 - alpha)*p_c / (1 - p_c*(1 - alpha))
-    gap_100 = (a049 * (ARB_ONE - a049) * b100) / (ARB_ONE - b100 * (ARB_ONE - a049))
-    gap_2016 = (a049 * (ARB_ONE - a049) * b2016) / (ARB_ONE - b2016 * (ARB_ONE - a049))
-    arb_hi(gap_100) < arb_lo(arb_str("2.7e-32")) || error("6A L=100 revenue gap too large")
-    arb_hi(gap_2016) < arb_lo(arb_str("7.0e-626")) || error("6A L=2016 revenue gap too large")
+    model=upg["upgrade_6a"]
+    @assert model["model"]=="conditional_expected_credit"
+    a=parse_rat(model["alpha"])
+    @assert a==49//100 && [e["p_c"] for e in model["examples"]]==["0","1/100","1/2"]
+    for e in model["examples"]
+        @assert parse_rat(e["rho_upper"])==a/(1-parse_rat(e["p_c"])*(1-a))
+    end
 
     length(upg["upgrade_6b"]) == 3 || error("Expected 3 Upgrade 6B rows")
     for row in upg["upgrade_6b"]
@@ -526,7 +534,7 @@ function verify_section6_all(data_dir::String, lean_file::String)
         vr = eps * eps + phi * (one_r - eps)^2 / (BigInt(2) - phi)
         assert_rel_match(arb_rat(vr), row["variance_ratio"], 1e-8, "6B vr phi=$phi")
     end
-    println("[SEC6-UPGRADES] Verified Upgrade 6A censorship bounds & Upgrade 6B exact variance ratios: PASS")
+    println("[SEC6-UPGRADES] Verified Upgrade 6A conditional examples & Upgrade 6B exact variance ratios: PASS")
 end
 
 function main()
@@ -535,7 +543,7 @@ function main()
     data_dir = length(ARGS) >= 1 ? ARGS[1] : joinpath(repo_root, "data")
     lean_file = joinpath(repo_root, "lean", "Nakamoto2", "Section6Bellman.lean")
 
-    println("=== Independent Julia 1.11 Verifier (Rational{BigInt} + 256-Bit FLINT-Arb) ===")
+    println("=== Independent Julia 1.13 Verifier (Rational{BigInt} + 256-Bit FLINT-Arb) ===")
     verify_sha256sums(data_dir)
     verify_section11_zero_delay(data_dir)
     verify_section11_bounded_delay(data_dir)

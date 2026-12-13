@@ -1,4 +1,4 @@
-name: CI - 3-Stack Certified Nakamoto 2.0 Verification (Lean 4.36.0 + Python mpmath.iv + Julia Arblib.jl + Paper)
+name: Consensus models and verification
 
 on:
   push:
@@ -7,12 +7,26 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
   lean-verify:
     name: "Stack 1: Pure-Kernel Lean 4.36.0 + Strict Axiom Audit"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install elan and Lean 4.36.0
         run: |
           curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
@@ -59,15 +73,15 @@ jobs:
               sys.exit(1)
           print(f"Hygiene check passed across {len(files)} files (0 forbidden constructs).")
           '
-      - name: Strict axiom audit (28 audited theorems)
+      - name: Strict axiom audit (33 audited theorems)
         working-directory: lean
         run: |
           OUT=$(lake env lean CheckAxioms.lean 2>&1)
           echo "$OUT"
           COUNT=$(echo "$OUT" | grep -cE "depends on axioms:|does not depend on any axioms")
           echo "Audited theorems: $COUNT"
-          if [ "$COUNT" -lt 28 ]; then
-            echo "ERROR: expected 28 audited theorems, got $COUNT"
+          if [ "$COUNT" -ne 33 ]; then
+            echo "ERROR: expected 33 audited theorems, got $COUNT"
             exit 1
           fi
           if echo "$OUT" | grep -Eq "sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler"; then
@@ -78,6 +92,9 @@ jobs:
           import re, sys
           allowed = {"propext", "Classical.choice", "Quot.sound"}
           txt = sys.stdin.read()
+          expected = [line.split()[-1] for line in open("CheckAxioms.lean") if line.startswith("#print axioms ")]
+          actual = re.findall(r"^\x27([^\x27]+)\x27 (?:depends on axioms:|does not depend on any axioms)", txt, re.M)
+          assert len(set(expected)) == 33 and sorted(actual) == sorted(expected)
           for m in re.finditer(r"depends on axioms:\s*\[([^\]]*)\]", txt):
               axs = {x.strip() for x in m.group(1).split(",") if x.strip()}
               bad = axs - allowed
@@ -89,43 +106,66 @@ jobs:
 
   python-mpmath-verify:
     name: "Stack 2: Python 3 Exact Fraction + 80-Digit mpmath.iv + SHA-256"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: verifiers/requirements.txt
       - name: Verify SHA256SUMS
         working-directory: data
         run: sha256sum -c SHA256SUMS
       - name: Install mpmath
-        run: pip install mpmath
+        run: pip install -r verifiers/requirements.txt
       - name: Run standalone read-only Python verifier
         run: python3 verifiers/verify_nakamoto_python.py
+      - name: Reject four invalid witnesses with valid checksums
+        run: python3 verifiers/test_mutations.py python
 
   julia-arb-verify:
-    name: "Stack 3: Julia 1.11 Exact Rational{BigInt} + 256-Bit FLINT-Arb (Arblib.jl)"
-    runs-on: ubuntu-latest
+    name: "Stack 3: Julia 1.13.4 Exact Rational{BigInt} + 256-Bit FLINT-Arb (Arblib.jl)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: julia-actions/setup-julia@v2
         with:
-          version: "1.11"
+          version: "1.13.4"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.julia/artifacts
+            ~/.julia/packages
+            ~/.julia/registries
+          key: julia-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('verifiers/Manifest.toml') }}
       - name: Install Arblib.jl and JSON.jl
         run: |
-          julia -e 'using Pkg; Pkg.add(["Arblib", "JSON"]); Pkg.precompile()'
+          julia --project=verifiers -e 'using Pkg; Pkg.instantiate(); Pkg.precompile()'
       - name: Run standalone read-only FLINT-Arb verifier
-        run: julia verifiers/verify_nakamoto_arb.jl data
+        run: julia --project=verifiers verifiers/verify_nakamoto_arb.jl data
+      - name: Reject four invalid witnesses with valid checksums
+        run: python3 verifiers/test_mutations.py julia
 
   paper-build:
     name: "Preprint: Pure 7-bit ASCII Check & Tectonic PDF Build"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Verify pure 7-bit ASCII on LaTeX & verifier sources
         run: |
           python3 -c '
-          for p in ["paper/main.tex", "verifiers/verify_nakamoto_python.py", "verifiers/verify_nakamoto_arb.jl"]:
+          import glob
+          for p in ["paper/main.tex"] + glob.glob("verifiers/*.py") + glob.glob("verifiers/*.jl"):
               data = open(p, "rb").read()
               bad = [i for i, b in enumerate(data) if b >= 128]
               assert not bad, f"{p}: non-ASCII bytes at {bad[:10]}"
@@ -134,11 +174,12 @@ jobs:
       - name: Install Tectonic and compile paper/main.tex
         run: |
           curl --proto "=https" --tlsv1.2 -fsSL https://drop-sh.fullyjustified.net | sh
-          ./tectonic -X compile paper/main.tex
-          test -s paper/main.pdf
-          ls -lh paper/main.pdf
+          mkdir -p build
+          ./tectonic -X compile --outdir build paper/main.tex
+          test -s build/main.pdf
       - name: Upload compiled PDF artifact
         uses: actions/upload-artifact@v4
         with:
           name: paper-main-pdf
-          path: paper/main.pdf
+          path: build/main.pdf
+          if-no-files-found: error

@@ -28,3 +28,8 @@ import Nakamoto2.Main
 #print axioms Nakamoto2.nakamoto_gamma1_universal
 #print axioms Nakamoto2.ssz_beats_one_third_at_gamma_zero
 #print axioms Nakamoto2.nakamoto_2_0_master_certificate
+#print axioms Nakamoto2.Global.global_bellman
+#print axioms Nakamoto2.Global.expected_bound
+#print axioms Nakamoto2.Global.finite_optimality
+#print axioms Nakamoto2.all_threshold_pairs
+#print axioms Nakamoto2.Global.honest

@@ -1,11 +1,23 @@
 {
   "dataset": "section6_hardened_upgrades",
-  "format_version": "1.0",
+  "format_version": "2.0",
   "upgrade_6a": {
-    "threshold": "1/2",
-    "universal_potential": "V(a,h) = (1-alpha)*a - alpha*h",
-    "censor_bound_alpha049_L100": "1.046183829e-31",
-    "censor_bound_alpha049_L2016": "2.724566030e-625"
+    "model": "conditional_expected_credit",
+    "alpha": "49/100",
+    "examples": [
+      {
+        "p_c": "0",
+        "rho_upper": "49/100"
+      },
+      {
+        "p_c": "1/100",
+        "rho_upper": "4900/9949"
+      },
+      {
+        "p_c": "1/2",
+        "rho_upper": "98/149"
+      }
+    ]
   },
   "upgrade_6b": [
     {

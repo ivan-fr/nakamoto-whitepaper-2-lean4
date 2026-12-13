@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Independent Read-Only Python Verifier (Exact Fraction + 80-Digit mpmath.iv)
-for Hardening Nakamoto Consensus (Nakamoto 2.0).
+for Confirmation Probabilities and Mining Incentives in Nakamoto Consensus.
 
 Author: Ivan Besevic (Independent Researcher, ORCID: 0009-0004-4124-1465)
 License: MIT
@@ -19,6 +19,7 @@ Performs zero search and zero optimization. Independently verifies:
      exact 2-miner normal-form Nash classifications (6 games), and Upgrades 6A/6B.
 """
 
+from witness import verify_bounds, verify_game, revenue
 import hashlib
 import json
 import math
@@ -52,6 +53,7 @@ def parse_rel_match(computed_iv, archived_str: str, rel_tol: float = 1e-9, label
 def verify_sha256sums(data_dir: str) -> int:
     sums_path = os.path.join(data_dir, "SHA256SUMS")
     assert os.path.isfile(sums_path), f"Missing {sums_path}"
+    remaining = set(["section11_bounded_delay_table.json", "section11_zero_delay_audit.json", "section6_bellman_sandwiches.json", "section6_hardened_upgrades.json", "section6_two_miner_nash.json"])
     count = 0
     with open(sums_path, "r", encoding="ascii") as f:
         for line in f:
@@ -59,6 +61,7 @@ def verify_sha256sums(data_dir: str) -> int:
             if not s or s.startswith("#"):
                 continue
             expected, fname = s.split()
+            remaining.remove(fname)
             fpath = os.path.join(data_dir, fname)
             h = hashlib.sha256(open(fpath, "rb").read()).hexdigest()
             assert h == expected, f"SHA-256 mismatch for {fname}: {h} != {expected}"
@@ -127,6 +130,10 @@ def verify_section11_zero_delay(data_dir: str):
     doc = json.load(open(os.path.join(data_dir, "section11_zero_delay_audit.json"), encoding="ascii"))
     rows = doc["rows"]
     assert len(rows) == 8
+    assert [Fraction(r["q"]) for r in rows] == [Fraction(i,20) for i in range(2,10)]
+    assert [r["z_satoshi"] for r in rows] == [5,8,11,15,24,41,89,340]
+    assert all(len(r[key]) == 3 and all(type(z) is int and z > 0 for z in r[key])
+               for r in rows for key in ("z_star_nb_tie","z_star_rosenfeld"))
 
     eps_fracs = [Fraction(1, 10**3), Fraction(1, 10**6), Fraction(1, 10**9)]
     n_fail_tie = 0
@@ -282,6 +289,11 @@ def verify_section11_bounded_delay(data_dir: str):
     doc = json.load(open(os.path.join(data_dir, "section11_bounded_delay_table.json"), encoding="ascii"))
     rows = doc["rows"]
     assert len(rows) == 40
+    assert {(Fraction(r["q"]),Fraction(r["delta"])) for r in rows} == {
+        (Fraction(i,20),Fraction(d)) for i in range(2,10)
+        for d in ("0","1/60","1/20","1/10","1/5")}
+    assert all(len(r[key]) == 3 and all(type(z) is int and z > 0 for z in r[key])
+               for r in rows for key in ("z_tie","z_strict"))
     eps_ivs = [iv.mpf(1) / iv.mpf(10**3), iv.mpf(1) / iv.mpf(10**6), iv.mpf(1) / iv.mpf(10**9)]
 
     n_z = 0
@@ -331,29 +343,11 @@ def verify_section6_all(data_dir: str, lean_file: str):
     sand = json.load(open(os.path.join(data_dir, "section6_bellman_sandwiches.json"), encoding="ascii"))
     rows = sand["sandwiches"]
     assert len(rows) == 17
-    exact_honest = 0
+    assert [r["alpha"]+" "+r["gamma"] for r in rows] == ['1/4 1/2', '1/6 3/4', '3/10 1/4', '8/25 0', '1/3 0', '1/4 1', '3/10 1/2', '3/10 1', '7/20 0', '7/20 1/2', '7/20 1', '2/5 0', '2/5 1/2', '2/5 1', '9/20 0', '9/20 1/2', '9/20 1']
     for r in rows:
-        a = Fraction(r["alpha"])
-        g = Fraction(r["gamma"])
-        lo = mpmath.mpf(r["rho_lo_dec"])
-        hi = mpmath.mpf(r["rho_hi_dec"])
-        a_mp = mpmath.mpf(a.numerator) / a.denominator
-        ub_g1 = mpmath.mpf(a.numerator) / (a.denominator - a.numerator)
-        assert lo <= hi + mpmath.mpf("1e-18")
-        assert lo >= a_mp - mpmath.mpf("1e-14")
-        assert hi <= ub_g1 + mpmath.mpf("1e-14")
-        if g == 1:
-            assert abs(hi - ub_g1) < mpmath.mpf("1e-14"), f"gamma=1 upper bound mismatch at a={a}"
-        if r["honest_is_optimal"]:
-            assert r["gap"] == 0.0
-            assert abs(lo - a_mp) < mpmath.mpf("1e-15") and abs(hi - a_mp) < mpmath.mpf("1e-15")
-            exact_honest += 1
-        else:
-            # Verify gap matches hi - lo within reporting precision
-            calc_gap = float(hi - lo)
-            assert abs(calc_gap - float(r["gap"])) <= max(1e-6, 1e-2 * abs(calc_gap))
-    assert exact_honest == 2
-    print(f"[SEC6-BELLMAN] Verified 17/17 Bellman sandwiches ({exact_honest} exact gap=0 honest-optimal): PASS")
+        verify_bounds(r)
+    assert sum(r["honest_is_optimal"] for r in rows) == 2
+    print("[SEC6-BELLMAN] 17 policies, invariant measures and dual bounds: PASS")
 
     # 2. Parse and independently verify 73-state stationary witness & 6C core dual from Lean file
     lean_txt = open(lean_file, "r", encoding="utf-8").read()
@@ -378,6 +372,22 @@ def verify_section6_all(data_dir: str, lean_file: str):
         assert 3 * mu[i] == in_sums[i], f"Stationarity failed at state {i}"
     rho_73 = Fraction(e_att, e_tot)
     assert rho_73 > Fraction(1, 3), f"Expected rho_73 > 1/3, got {rho_73}"
+    # Recover the private/public branch lengths, retaining node ID as memory.
+    labels = {0:(1,0), 1:(0,1)}
+    chain = {}
+    for i,(l,r,x,y) in enumerate(tr):
+        a,h = labels[i]
+        if x:
+            assert x == y == h+1 and a > h
+            a,h = a-h-1,0
+        elif y:
+            assert h == y
+            a,h = 0,0
+        assert labels.setdefault(l,(a+1,h)) == (a+1,h)
+        assert labels.setdefault(r,(a,h+1)) == (a,h+1)
+        chain[i] = [(l,Fraction(1,3),x,y),(r,Fraction(2,3),x,y)]
+    assert revenue(chain,dict(enumerate(mu))) == [rho_73]
+    assert rho_73 == Fraction(33412881968742139,100068742903403259)
     print(f"[SEC6-73STATE] Verified 73-state exact Fraction stationarity & rho = {float(rho_73):.12f} > 1/3: PASS")
 
     # Also verify Theorem 6C core + seam Bellman inequalities at (1/4, 1/2) in exact Fraction
@@ -443,7 +453,9 @@ def verify_section6_all(data_dir: str, lean_file: str):
     # 3. 2-Miner Nash equilibria (6 games)
     g2 = json.load(open(os.path.join(data_dir, "section6_two_miner_nash.json"), encoding="ascii"))
     assert len(g2["games"]) == 6
+    assert [" ".join((t["alpha1"],t["alpha2"],t["gamma"])) for t in g2["games"]] == ['1/5 1/5 0', '1/4 1/4 1/2', '3/10 3/10 1/2', '7/20 7/20 0', '7/20 7/20 1/2', '2/5 1/4 1/2']
     for gm in g2["games"]:
+        verify_game(gm)
         a1 = Fraction(gm["alpha1"])
         a2 = Fraction(gm["alpha2"])
         g = Fraction(gm["gamma"])
@@ -474,18 +486,13 @@ def verify_section6_all(data_dir: str, lean_file: str):
 
     # 4. Upgrades 6A & 6B
     upg = json.load(open(os.path.join(data_dir, "section6_hardened_upgrades.json"), encoding="ascii"))
-    assert upg["upgrade_6a"]["threshold"] == "1/2"
-    b100 = iv_frac(Fraction(49, 100)) ** 100
-    b2016 = iv_frac(Fraction(49, 100)) ** 2016
-    parse_rel_match(b100, upg["upgrade_6a"]["censor_bound_alpha049_L100"], 1e-8, "6A L=100")
-    parse_rel_match(b2016, upg["upgrade_6a"]["censor_bound_alpha049_L2016"], 1e-8, "6A L=2016")
-    # Verify exact cancellation-free censorship-perturbed Upgrade 6A revenue gap:
-    #   alpha / (1 - p_c*(1 - alpha)) - alpha = alpha*(1 - alpha)*p_c / (1 - p_c*(1 - alpha))
-    a49_iv = iv_frac(Fraction(49, 100))
-    gap_100 = (a49_iv * (1 - a49_iv) * b100) / (1 - b100 * (1 - a49_iv))
-    gap_2016 = (a49_iv * (1 - a49_iv) * b2016) / (1 - b2016 * (1 - a49_iv))
-    assert mpmath.mpf(gap_100.b) < mpmath.mpf("2.7e-32"), f"6A L=100 revenue gap too large: {gap_100.b}"
-    assert mpmath.mpf(gap_2016.b) < mpmath.mpf("7.0e-626"), f"6A L=2016 revenue gap too large: {gap_2016.b}"
+    model = upg["upgrade_6a"]
+    assert model["model"] == "conditional_expected_credit"
+    a = Fraction(model["alpha"])
+    assert a == Fraction(49,100)
+    assert [e["p_c"] for e in model["examples"]] == ["0","1/100","1/2"]
+    for e in model["examples"]:
+        assert Fraction(e["rho_upper"]) == a/(1-Fraction(e["p_c"])*(1-a))
 
     assert len(upg["upgrade_6b"]) == 3
     for row in upg["upgrade_6b"]:
@@ -498,7 +505,7 @@ def verify_section6_all(data_dir: str, lean_file: str):
         assert row["certified"] is True
         vr = eps * eps + phi * (1 - eps) ** 2 / (2 - phi)
         parse_rel_match(iv_frac(vr), row["variance_ratio"], 1e-8, f"6B vr phi={phi}")
-    print("[SEC6-UPGRADES] Verified Upgrade 6A censorship bounds & Upgrade 6B exact rational variance ratios: PASS")
+    print("[SEC6-UPGRADES] Verified Upgrade 6A conditional examples & Upgrade 6B exact rational variance ratios: PASS")
 
 
 def main():
