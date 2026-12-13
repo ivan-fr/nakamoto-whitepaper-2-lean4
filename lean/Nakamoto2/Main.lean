@@ -6,7 +6,7 @@
 -/
 
 import Nakamoto2.Section11Exact
-import Nakamoto2.Global
+import Nakamoto2.Accounting
 
 namespace Nakamoto2
 

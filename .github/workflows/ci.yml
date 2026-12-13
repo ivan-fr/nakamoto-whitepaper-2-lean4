@@ -73,15 +73,15 @@ jobs:
               sys.exit(1)
           print(f"Hygiene check passed across {len(files)} files (0 forbidden constructs).")
           '
-      - name: Strict axiom audit (33 audited theorems)
+      - name: Strict axiom audit (44 audited theorems)
         working-directory: lean
         run: |
           OUT=$(lake env lean CheckAxioms.lean 2>&1)
           echo "$OUT"
           COUNT=$(echo "$OUT" | grep -cE "depends on axioms:|does not depend on any axioms")
           echo "Audited theorems: $COUNT"
-          if [ "$COUNT" -ne 33 ]; then
-            echo "ERROR: expected 33 audited theorems, got $COUNT"
+          if [ "$COUNT" -ne 44 ]; then
+            echo "ERROR: expected 44 audited theorems, got $COUNT"
             exit 1
           fi
           if echo "$OUT" | grep -Eq "sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler"; then
@@ -94,7 +94,7 @@ jobs:
           txt = sys.stdin.read()
           expected = [line.split()[-1] for line in open("CheckAxioms.lean") if line.startswith("#print axioms ")]
           actual = re.findall(r"^\x27([^\x27]+)\x27 (?:depends on axioms:|does not depend on any axioms)", txt, re.M)
-          assert len(set(expected)) == 33 and sorted(actual) == sorted(expected)
+          assert len(set(expected)) == 44 and sorted(actual) == sorted(expected)
           for m in re.finditer(r"depends on axioms:\s*\[([^\]]*)\]", txt):
               axs = {x.strip() for x in m.group(1).split(",") if x.strip()}
               bad = axs - allowed

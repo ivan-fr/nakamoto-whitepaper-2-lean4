@@ -12,7 +12,7 @@ This repository studies the confirmation calculations in Section 11 and the mini
 |---|---|---|
 | Zero delay | At the published confirmation counts, 8 of 8 rows exceed 0.001 if catching up suffices. With strict overtaking and no pre-mine, 5 of 8 exceed it. | Lean checks the rational comparisons and all 48 threshold pairs at z and z−1. Python and Julia also evaluate the Poisson approximation. |
 | Bounded delay | 240 sufficient confirmation counts across 40 regimes of a jumper renewal model | The paper derives an upper bound. Python intervals and Julia balls check the bound at each count and its predecessor. These are thresholds for the bound. |
-| Mining at (α, γ) = (1/4, 1/2) | The optimal settled revenue ratio is 1/4. | Lean proves all state inequalities, the finite policy bound and honest attainment. The paper takes the long-run limit. |
+| Mining at (α, γ) = (1/4, 1/2) | The optimal settled revenue ratio is 1/4. | Lean proves all state inequalities, the finite policy bound and honest attainment. Lean also proves sharpness for sequences of settled trees with eventually positive expected work. |
 | Mining at (1/3, 0) | A 73-node strategy earns 33412881968742139 / 100068742903403259, approximately 0.333899. | Lean checks actions, transitions, stationarity and exact revenue. Both external verifiers also check strong connectivity. The policy class extends SM1. |
 | 17 revenue intervals | The gaps vanish at (1/4, 1/2) and (8/25, 0). | Exact policy and dual witnesses are checked in both languages. The general extension to the infinite tail is proved in the paper. |
 | Six two-pool games | At (1/4, 1/4, 1/2) both joint honesty and joint withholding are pure equilibria. | Both verifiers reconstruct the joint 39-state chain. Joint play caps each lead at five blocks. Unilateral SM1 uses the uncapped formula. |
@@ -21,11 +21,17 @@ This repository studies the confirmation calculations in Section 11 and the mini
 
 **6A.** If the expected fraction of orphaned honest work credited conditional on each history and outcome is at least 1−p_c, the model gives an upper bound of α / (1−p_c(1−α)). Ideal credit gives α. The window length alone cannot establish the credit assumption. Epoch boundaries, noncanonical parents, limited capacity and optional inclusion can all prevent credit. The examples in the archive take p_c as an input.
 
-**6B.** The comparison of extension and undercutting assumes a fork-win probability at most w, positive expected mempool fees, 0 < ε < φ/(1+φ) and φ ≤ 1−w. The stationary variance calculation also assumes independent, identically distributed fees with positive finite variance. Protocol deployment and network behaviour lie outside these models.
+**Epoch boundary counterexample.** In the unit-work model, a miner can withhold the last block of an epoch for one discovery, then publish both private blocks or match a competing block. The displaced sibling cannot receive same-epoch credit. For epoch size m ≥ 2 the excess expected revenue share at cycle boundaries is
+
+$$\frac{\alpha(1-\alpha)(2\alpha+(1-\alpha)\gamma-1)}{m}.$$
+
+At α = 0.49, γ = 1 and m = 2016, this adds about 0.00607 percentage points. [Accounting.lean](lean/Nakamoto2/Accounting.lean) checks the height obstruction, payoff tree, strict long-run counterexample at γ = 1 and conditional work bound. This calculation assumes a fixed unit of work across epochs. It does not estimate Bitcoin profits under actual difficulty adjustments.
+
+**6B.** The comparison of extension and undercutting assumes a fork-win probability at most w, positive expected mempool fees, 0 < ε < φ/(1+φ) and φ ≤ 1−w. Lean checks the algebraic variance identity given the stationary recursions. The calculation assumes independent, identically distributed fees with positive finite variance. Protocol deployment and network behaviour lie outside these models.
 
 ## Reproduce the checks
 
-Run from the repository root with elan, Python 3.12, Julia 1.13.4 and Tectonic. The Lean project has no external library dependencies. The [axiom audit](lean/CheckAxioms.lean) covers 33 declarations and the [workflow](.github/workflows/ci.yml) checks their names and axiom lists.
+Run from the repository root with elan, Python 3.12, Julia 1.13.4 and Tectonic. The Lean project has no external library dependencies. The [axiom audit](lean/CheckAxioms.lean) covers 44 declarations and the [workflow](.github/workflows/ci.yml) checks their names and axiom lists.
 
 ```sh
 (cd lean && lake build && lake env lean CheckAxioms.lean)

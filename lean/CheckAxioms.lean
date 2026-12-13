@@ -33,3 +33,14 @@ import Nakamoto2.Main
 #print axioms Nakamoto2.Global.finite_optimality
 #print axioms Nakamoto2.all_threshold_pairs
 #print axioms Nakamoto2.Global.honest
+#print axioms Nakamoto2.Accounting.last_ineligible
+#print axioms Nakamoto2.Accounting.pair_work
+#print axioms Nakamoto2.Accounting.cycle_gain
+#print axioms Nakamoto2.Accounting.profitable
+#print axioms Nakamoto2.Accounting.epoch_example
+#print axioms Nakamoto2.Accounting.discovery_balance
+#print axioms Nakamoto2.Accounting.conditional_credit
+#print axioms Nakamoto2.Accounting.limit_bridge
+#print axioms Nakamoto2.Accounting.sharp_settled_rate
+#print axioms Nakamoto2.Accounting.variance_identity
+#print axioms Nakamoto2.Accounting.boundary_counterexample

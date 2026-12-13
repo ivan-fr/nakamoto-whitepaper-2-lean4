@@ -58,7 +58,7 @@ We study both questions using pure-kernel Lean~4.36.0, exact rational calculatio
   \item \textbf{Exact Zero-Delay Audit of Section~11:} In exact rational arithmetic, every one of the 8 rows ($q \in \{0.10, \dots, 0.45\}$) in Satoshi's page-8 table ($P < 0.001$) strictly underestimates and violates the $10^{-3}$ threshold under the exact Negative Binomial tie-inclusive convention $P_{\mathrm{NB\_tie}}$ (8/8 failures), while 5/8 rows ($q \ge 0.25$) still violate $10^{-3}$ even under Rosenfeld's strict-overtaking convention $P_{\mathrm{Ros}}$.
   \item \textbf{Non-Asymptotic Bounded-Delay Security ($\Delta > 0$):} Under the jumper-renewal bounded-delay model with dimensionless delay $\delta = \lambda\Delta \ge 0$, we prove the exact quadratic security threshold $q < q_{\max}(\delta) = \frac{2}{2 + \delta + \sqrt{4 + \delta^2}}$ and derive a continuous-time zero-overshoot optional-stopping bound with factor $C^*(q,\delta) = \frac{1 - qe^{\theta^*}}{1-q}$ that collapses identically to exact zero-delay probabilities at $\delta = 0$, certifying all $240$ confirmation counts across $40$ $(\delta, q)$ regimes and $\varepsilon \in \{10^{-3}, 10^{-6}, 10^{-9}\}$.
   \item \textbf{Mining strategies.} Lean proves all Bellman inequalities for $(\alpha,\gamma)=(1/4,1/2)$ and the corresponding finite policy bound. Rational witnesses give 17 revenue intervals, including a second zero gap at $(8/25,0)$. A 73-state policy earns more than $1/3$ at $(1/3,0)$. Six games use a five-block cap when both pools withhold.
-  \item \textbf{Conditional incentives.} Ideal stale accounting supports honest mining for $\alpha<1/2$. For incomplete credit the revenue bound depends on an external loss parameter. The proposed header rules alone do not control that parameter. A fee reservoir discourages undercutting under explicit payoff and fork-win assumptions.
+  \item \textbf{Conditional incentives.} Ideal stale accounting supports honest mining for $\alpha<1/2$. For incomplete credit the revenue bound depends on an external loss parameter. A strategy at the epoch boundary disproves honest optimality under the header rules in a unit-work model. A fee reservoir discourages undercutting under explicit payoff and fork-win assumptions.
 \end{enumerate}
 \end{abstract}
 
@@ -383,7 +383,7 @@ Because honest mining achieves $\rho = 1/4$, it suffices to exhibit an exact rat
 \end{enumerate}
 The finite core plus a $2$-cell seam collar ($0 \le a, h \le 8$, $532$ exact rational inequalities) and core-to-plane dominance ($v_{\mathrm{core}}(d,0,I) \le U(d,0)$ and $v_{\mathrm{core}}(d,1,R) \le U(d,1)$ for $1 \le d \le 6$) are verified by pure-kernel reduction (\code{nakamoto_6c_core_and_seam_verified}). For all $a > h$, $U(a,h)$ satisfies adopt, exact wait$_{I/R}$ equality, and override (\code{nakamoto_6c_infinite_upper_plane}). For all $a \le h$, $V_{\mathrm{tail}}$ satisfies adopt, wait$_{I/R}$ (reducing to $4 \le 3 \cdot 3^{h-a+1}$ for $h \ge a+1$), and diagonal dominance $\max(V_{\mathrm{tail}}(h,h), V_{\mathrm{diag}}(h)) \le U(h,h)$ for all $h \ge 2$ (\code{nakamoto_6c_infinite_lower_tail}).
 
-The theorem \code{Global.global_bellman} checks the joint piecewise potential in units of $1/24$ of a block, including active waits and all boundary transitions. In \code{Global.Policy}, leaves settle the honest branch and internal nodes encode actions or rational randomization. Induction gives $24\E[R]-6\E[W^{\mathrm{settled}}]\le 24V(s)$ at the initial state $s$ of each subtree. At the root the right side is zero. The theorem \code{Global.honest} constructs a policy with expected rewards $(n/4,n)$ for every $n$. Passing to long-run ratios uses Proposition~\ref{prop:bellman-transversality}.
+The theorem \code{Global.global_bellman} checks the joint piecewise potential in units of $1/24$ of a block, including active waits and all boundary transitions. In \code{Global.Policy}, leaves settle the honest branch and internal nodes encode actions or rational randomization. Induction gives $24\E[R]-6\E[W^{\mathrm{settled}}]\le 24V(s)$ at the initial state $s$ of each subtree. At the root the right side is zero. The theorem \code{Global.honest} constructs a policy with expected rewards $(n/4,n)$ for every $n$. For rational expected totals with eventually positive work, \code{Accounting.UpperRate} means that $R_n\le (b+\varepsilon)W_n$ eventually for every rational $\varepsilon>0$. The theorem \code{sharp_settled_rate} proves that this holds for every sequence of these settled policy trees exactly when $b\ge 1/4$. For sharpness one uses the honest sequence with work $n+1$. The more general \code{limit_bridge} takes a vanishing relative terminal correction as a hypothesis.
 \end{proof}
 
 \subsection{A stationary policy exceeding $1/3$ at $\gamma=0$}
@@ -500,6 +500,24 @@ Each main-chain block $B$ at height $h_B$ may include a compact list of \emph{st
 \paragraph{Eligibility does not guarantee credit.}
 A stale at the final height of an epoch cannot be included at a later height in that epoch. After a deep reorganization, descendants of the first displaced block have noncanonical parents. The per-block cap and optional inclusion also limit coverage. Thus even honest publication does not guarantee accounting. We analyze an idealized reward-to-work objective separately from these header rules.
 
+\begin{proposition}[A boundary strategy under unit-work accounting]\label{prop:boundary}
+Suppose each canonical block contributes one unit of work, discoveries have fixed probabilities $x=\alpha$ and $p=1-x$, and an honest discovery during a tie extends the strategic branch with probability $\gamma$. For epoch size $m\ge2$ the same-epoch rule admits a policy whose expected reward per unit of credited work at cycle boundaries is
+\[
+  x+\frac{xp(2x+p\gamma-1)}{m}.
+\]
+It strictly improves on honesty whenever $2x+p\gamma>1$. In particular, at $\gamma=1$ the improvement is $x^2p/m$ for every $0<x<1/2$.
+\end{proposition}
+
+\begin{proof}
+Start just before the last height of an epoch. If an honest miner discovers the first block, mine normally for one more height. If the strategic miner discovers it, withhold it for one discovery. A second private discovery leads to publication of both blocks. An honest discovery instead triggers an immediate match. The next discovery resolves the tie and all miners return to the canonical tip. The displaced sibling is at the final height, so no later block can reference it within its epoch. The two canonical heights therefore contribute exactly two units on every path. The expected strategic reward over these heights is
+\[
+  px + x\big(2x+p(2x+p\gamma)\big).
+\]
+Mine normally for the remaining $m-2$ heights. This returns to the same phase of the epoch. Subtracting $mx$ from the cycle reward gives $xp(2x+p\gamma-1)$. For any number of cycles both expected totals scale by that number. The Lean file \code{Accounting.lean} checks the height obstruction, the payoff calculation and the strict upper-rate counterexample for $\gamma=1$.
+
+At $m=2016$, $x=49/100$ and $\gamma=1$ the exact excess is $5831/96000000$, about $0.00607$ percentage points. The example fixes the work unit across the boundary. It makes no prediction about actual difficulty changes, network latency or elapsed-time profit.
+\end{proof}
+
 \begin{theorem}[Universal Optimality of Honest Mining under Upgrade~6A]\label{thm:6a-universal}
 Under ideal Stale-Inclusive Total-Work DAA (Upgrade~6A, $p_c = 0$), for \textbf{every} rational $\alpha \in (0, 1/2)$ and \textbf{every} $\gamma \in [0, 1]$, the linear potential
 \[
@@ -516,7 +534,7 @@ Combined with Proposition~\ref{prop:bellman-transversality} ($C_0 = 0$), $\rho^*
 \end{theorem}
 
 \begin{proof}
-All five identities and strict inequalities are integer-cleared polynomial identities verified universally in Lean~4 (\code{upgrade_6a_adopt}, \code{upgrade_6a_adopt_strict}, \code{upgrade_6a_override}, \code{upgrade_6a_wait_ir}, \code{upgrade_6a_match_branch}, and \code{upgrade_6a_wait_active}). The integer telescoping lemma handles deterministic sums. The expectation and limit steps for 6A are given in Proposition~\ref{prop:bellman-transversality}.
+All five identities and strict inequalities are integer-cleared polynomial identities verified universally in Lean~4 (\code{upgrade_6a_adopt}, \code{upgrade_6a_adopt_strict}, \code{upgrade_6a_override}, \code{upgrade_6a_wait_ir}, \code{upgrade_6a_match_branch}, and \code{upgrade_6a_wait_active}). The following accounting proof also handles finite discovery trees directly.
 \end{proof}
 
 We next quantify how incomplete accounting affects this idealized bound.
@@ -546,6 +564,14 @@ Hence under the conditions of Proposition~\ref{prop:bellman-transversality} with
 \begin{proof}
 Cleared over the positive denominator $D_\rho = a_d p_d - p_n(a_d - a_n) > 0$ (for $\alpha = a_n/a_d$, $p_c = p_n/p_d$), items~(1)--(4) and denominator positivity are verified universally in pure-kernel Lean~4 (\code{upgrade_6a_censored_denom_pos}, \code{upgrade_6a_censored_adopt_and_transversality}, \code{upgrade_6a_censored_override}, \code{upgrade_6a_censored_wait_ir}, \code{upgrade_6a_censored_match_branch}, \code{upgrade_6a_censored_wait_active}, and \code{upgrade_6a_fake_stale_unprofitable}). Higher expected credit can only decrease the Bellman right side. The three numerical examples use exogenous $p_c$ values of $0$, $1/100$ and $1/2$ at $\alpha=49/100$. No bound on $p_c$ follows from the window length alone.
 \end{proof}
+
+\paragraph{An accounting proof for finite discovery trees.}
+Let $A,H$ be expected strategic and honest discoveries at a finite stopping tree. Induction over discoveries and rational mixtures gives $(1-\alpha)A=\alpha H$. Let $R,W$ be expected strategic rewards and settled credited work. If $R\le A$ and $W\ge R+(1-p_c)H$, then
+\[
+ \alpha W \ge \alpha R+(1-p_c)(1-\alpha)A
+ \ge (1-p_c(1-\alpha))R.
+\]
+Lean verifies these steps in \code{discovery_balance} and \code{conditional_credit}. The credit premise is a condition on expected totals. The boundary example explains why imposing the header rules alone does not establish it for small $p_c$.
 
 \begin{remark}[Scope]
 Neither the mapping from work ratios to calendar-time rewards under retargeting nor deployment compatibility is proved here. A protocol guarantee requires a separate model of stale eligibility, capacity, propagation and retargeting.
@@ -614,17 +640,17 @@ $(1/100,\; 1/200)$ & $1/101 \approx 0.0099$ & $99/100 = 0.99$ & $1/200 = 0.00500
 
 The verification suite separates kernel proofs, exact witness checks and numerical enclosures.
 \begin{enumerate}[leftmargin=*,nosep]
-  \item \textbf{Stack~1 --- Pure-Kernel Lean~4.36.0 (\code{lean/Nakamoto2/}):} Zero Mathlib, zero external dependencies, zero \code{sorry}, zero \code{admit}, zero \code{native_decide}, and zero custom axioms. Automated CI checks hygiene across every \code{.lean} source file and audits all $33$ headline theorems via \code{CheckAxioms.lean} (confirming axioms strictly within \{\code{propext}, \code{Classical.choice}, \code{Quot.sound}\}). Table~\ref{tab:lean-theorems} lists the audited declarations.
+  \item \textbf{Stack~1 --- Pure-Kernel Lean~4.36.0 (\code{lean/Nakamoto2/}):} Zero Mathlib, zero external dependencies, zero \code{sorry}, zero \code{admit}, zero \code{native_decide}, and zero custom axioms. Automated CI checks hygiene across every \code{.lean} source file and audits all $44$ headline theorems via \code{CheckAxioms.lean} (confirming axioms strictly within \{\code{propext}, \code{Classical.choice}, \code{Quot.sound}\}). Table~\ref{tab:lean-theorems} lists the audited declarations.
   \item \textbf{Stack~2 --- Standalone Read-Only Python~3 Verifier (\code{verifiers/verify_nakamoto_python.py}):} Verifies \code{data/SHA256SUMS}, recomputes all $8$ Satoshi rows and $48$ zero-delay $z^*$ values in exact \code{Fraction} + 80-digit \code{mpmath.iv}, certifies all $40$ $(\delta, q)$ regimes and all $240$ bounded-delay confirmation counts in $O(z)$ outward-rounded \code{mpmath.iv}, checks all $17$ Section~6 Bellman sandwiches, parses and cross-verifies both the $73$-state rational stationary witness and all $532$ core+seam inequalities of Theorem~\ref{thm:6c-exact} directly from \code{Section6Bellman.lean}, and verifies all $6$ 2-miner Nash games and Upgrades~6A/6B under the stated assumptions.
   \item \textbf{Stack~3 --- Independent Julia~1.13.4 FLINT-Arb Cross-Verifier (\code{verifiers/verify_nakamoto_arb.jl}):} Completely independent implementation in Julia~1.13.4 using exact \code{Rational{BigInt}} and 256-bit FLINT-Arb ball arithmetic (\code{Arblib.jl}), reproducing every check of Stack~2 with rigorous ball enclosures.
 \end{enumerate}
 
 \paragraph{Scope and Boundaries of the Lean~4 Formalization.}
-The general tail argument, passage to infinite horizons, stationary limit theorem, variance derivation and continuous-time probability arguments are mathematical arguments in this paper. The Lean results concern the indicated arithmetic, potential and finite-policy statements. Python and Julia share witness data and independently reconstruct the finite models. No implementation-level consensus guarantee follows.
+The general tail argument for the archive, the stationary limit theorem, the stochastic assumptions behind the variance recursions and the continuous-time probability arguments remain analytic. Lean checks the variance identity given the recursions and the upper-rate statement for rational settled trees. The Lean results concern the indicated arithmetic, potential and finite-policy statements. Python and Julia share witness data and independently reconstruct the finite models. No implementation-level consensus guarantee follows.
 
 \begin{table}[htbp]
 \centering
-\caption{Audit map of the $33$ pure-kernel Lean~4.36.0 theorems in \code{lean/Nakamoto2/}.}
+\caption{Audit map of the $44$ pure-kernel Lean~4.36.0 theorems in \code{lean/Nakamoto2/}.}
 \label{tab:lean-theorems}
 \footnotesize
 \setlength{\tabcolsep}{4.5pt}
@@ -643,6 +669,8 @@ Thm.~\ref{thm:6c-exact} & \code{Section6Bellman} & \code{nakamoto_6c_core_and_se
 Finite policies & \code{Global} & \code{global_bellman}, \code{expected_bound}, \code{honest}, \code{finite_optimality} \\
 Thm.~\ref{thm:gamma1-univ} & \code{Section6Bellman} & \code{nakamoto_gamma1_universal} \\
 Thm.~\ref{thm:6d-refute} & \code{Section6Bellman} & \code{ssz_beats_one_third_at_gamma_zero} \\
+Prop.~\ref{prop:boundary} & \code{Accounting} & \code{last_ineligible}, \code{pair_work}, \code{cycle_gain}, \code{profitable}, \code{epoch_example}, \code{boundary_counterexample} \\
+Work and limits & \code{Accounting} & \code{discovery_balance}, \code{conditional_credit}, \code{limit_bridge}, \code{sharp_settled_rate}, \code{variance_identity} \\
 Combined checks & \code{Main} & \code{nakamoto_2_0_master_certificate} \\
 \bottomrule
 \end{tabular}
@@ -650,7 +678,7 @@ Combined checks & \code{Main} & \code{nakamoto_2_0_master_certificate} \\
 
 \section{Conclusion}\label{sec:conclusion}
 
-The zero-delay audit finds eight threshold failures under tie success and five under strict overtaking. The renewal analysis gives sufficient confirmation counts under its delay assumptions. At $(1/4,1/2)$ the global potential and finite policy trees give an exact settled revenue bound. The remaining intervals and capped games are supported by explicit rational witnesses. Establishing an enforceable stale-credit guarantee for a concrete protocol remains open.
+The zero-delay audit finds eight threshold failures under tie success and five under strict overtaking. The renewal analysis gives sufficient confirmation counts under its delay assumptions. At $(1/4,1/2)$ the global potential and finite policy trees give an exact settled revenue bound. The remaining intervals and capped games are supported by explicit rational witnesses. The boundary policy earns more than honest mining at $\gamma=1$ under the same-epoch rule with unit work. Extending this calculation to endogenous difficulty remains open.
 
 \section*{Acknowledgments}
 The author thanks \textbf{Google Gemini Neon} for research assistance, formalization support, and verification engineering.
