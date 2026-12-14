@@ -374,7 +374,7 @@ function verify_section6_all(data_dir::String, lean_file::String)
     length(rows) == 17 || error("Expected 17 Bellman sandwiches")
     @assert [r["alpha"]*" "*r["gamma"] for r in rows] == ["1/4 1/2", "1/6 3/4", "3/10 1/4", "8/25 0", "1/3 0", "1/4 1", "3/10 1/2", "3/10 1", "7/20 0", "7/20 1/2", "7/20 1", "2/5 0", "2/5 1/2", "2/5 1", "9/20 0", "9/20 1/2", "9/20 1"]
     foreach(check_bounds,rows)
-    @assert count(r->r["honest_is_optimal"],rows)==2
+    @assert count(r->r["honest_is_optimal"],rows)==4
     println("[SEC6-BELLMAN] 17 policies, invariant measures and dual bounds: PASS")
 
     # 2. 73-state witness parsed directly from Lean file

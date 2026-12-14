@@ -346,7 +346,7 @@ def verify_section6_all(data_dir: str, lean_file: str):
     assert [r["alpha"]+" "+r["gamma"] for r in rows] == ['1/4 1/2', '1/6 3/4', '3/10 1/4', '8/25 0', '1/3 0', '1/4 1', '3/10 1/2', '3/10 1', '7/20 0', '7/20 1/2', '7/20 1', '2/5 0', '2/5 1/2', '2/5 1', '9/20 0', '9/20 1/2', '9/20 1']
     for r in rows:
         verify_bounds(r)
-    assert sum(r["honest_is_optimal"] for r in rows) == 2
+    assert sum(r["honest_is_optimal"] for r in rows) == 4
     print("[SEC6-BELLMAN] 17 policies, invariant measures and dual bounds: PASS")
 
     # 2. Parse and independently verify 73-state stationary witness & 6C core dual from Lean file

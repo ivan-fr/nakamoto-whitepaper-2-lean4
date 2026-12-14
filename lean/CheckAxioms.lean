@@ -1,4 +1,4 @@
-import Nakamoto2.Main
+import Nakamoto2
 
 #print axioms Nakamoto2.bounded_delay_threshold_quadratic
 #print axioms Nakamoto2.q_max_rationalization
@@ -44,3 +44,44 @@ import Nakamoto2.Main
 #print axioms Nakamoto2.Accounting.sharp_settled_rate
 #print axioms Nakamoto2.Accounting.variance_identity
 #print axioms Nakamoto2.Accounting.boundary_counterexample
+#print axioms Nakamoto2.Section11Theory.nbTieDirect_eq_catalan
+#print axioms Nakamoto2.Section11Theory.rosenfeldDirect_eq_nbTie
+#print axioms Nakamoto2.Section11Theory.nbTieNumDen_spec
+#print axioms Nakamoto2.Section11Theory.nbTieDirect_strict_anti
+#print axioms Nakamoto2.Section11Theory.rosenfeldDirect_strict_anti
+#print axioms Nakamoto2.Section11Theory.all_48_thresholds_globally_minimal
+#print axioms Nakamoto2.Section11Theory.satoshi_poisson_all8_strict_underestimate
+#print axioms Nakamoto2.Section11Delay.cStar_zero_delay_exact
+#print axioms Nakamoto2.Section11Delay.delay_regime_sound
+#print axioms Nakamoto2.Section11Delay.all_40_delay_regimes_certified
+#print axioms Nakamoto2.GlobalParam.expected_bound_param
+#print axioms Nakamoto2.GlobalParam.finite_upper_bound_param
+#print axioms Nakamoto2.GlobalParam.honest_policy_param
+#print axioms Nakamoto2.GlobalParam.upper_rate_param
+#print axioms Nakamoto2.GlobalParam.sharp_honest_rate_param
+#print axioms Nakamoto2.GlobalParam.gamma1_global_optimality
+#print axioms Nakamoto2.GlobalParam.general_infinite_bellman_param
+#print axioms Nakamoto2.GlobalCerts.cert_uq_sound
+#print axioms Nakamoto2.GlobalCerts.cert_1_6_3_4_global
+#print axioms Nakamoto2.GlobalCerts.cert_3_10_1_4_global
+#print axioms Nakamoto2.GlobalCerts.cert_8_25_0_global
+#print axioms Nakamoto2.GlobalCerts.cert_32939_100000_0_global
+#print axioms Nakamoto2.GlobalCerts.cert_1_3_0_1_global
+#print axioms Nakamoto2.GlobalCerts.cert_3_10_1_2_global
+#print axioms Nakamoto2.GlobalCerts.cert_7_20_0_1_global
+#print axioms Nakamoto2.GlobalCerts.cert_7_20_1_2_global
+#print axioms Nakamoto2.GlobalCerts.cert_2_5_0_1_global
+#print axioms Nakamoto2.GlobalCerts.cert_2_5_1_2_global
+#print axioms Nakamoto2.GlobalCerts.cert_9_20_0_1_global
+#print axioms Nakamoto2.GlobalCerts.cert_9_20_1_2_global
+#print axioms Nakamoto2.GlobalCerts.all_5_gamma1_table3_global
+#print axioms Nakamoto2.TwoMinerNash.eyal_sirer_sm1_threshold
+#print axioms Nakamoto2.TwoMinerNash.all_6_two_miner_games_verified
+#print axioms Nakamoto2.TwoMinerNash.bistability_at_quarter_quarter_half
+#print axioms Nakamoto2.MarkovStrong.witness_73_strongly_connected
+#print axioms Nakamoto2.MarkovStrong.ssz_beats_33_hundredths_at_gamma_zero
+#print axioms Nakamoto2.MarkovStrong.gamma0_threshold_bracket_lean
+#print axioms Nakamoto2.MarkovStrong.upgrade_6a_censored_global_optimality
+#print axioms Nakamoto2.MarkovStrong.upgrade_6a_ideal_global_optimality
+#print axioms Nakamoto2.MarkovStrong.upgrade_6b_strict_variance_reduction
+#print axioms Nakamoto2.MarkovStrong.hardened_upgrades_archive_verified
